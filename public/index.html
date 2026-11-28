@@ -78,6 +78,9 @@ th{color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.04em
 .badge.ok{background:#e8f5ee;color:var(--ok)}
 td input[type=date]{width:auto;padding:4px 8px}
 @media (max-width:700px){.linkform{grid-template-columns:1fr}}
+dialog{border:1px solid var(--line);border-radius:16px;padding:24px;width:min(380px,92vw);box-shadow:0 20px 60px #17324d40}
+dialog::backdrop{background:#17324d55}
+dialog form{display:grid;gap:12px}
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 18px;border-radius:10px;font-weight:600;box-shadow:0 8px 30px #0004;z-index:10;max-width:90vw}
 #toast.bad{background:var(--bad)}
 @media (max-width:700px){.item{grid-template-columns:1fr}.fields .w2{grid-column:auto}}
@@ -102,6 +105,7 @@ td input[type=date]{width:auto;padding:4px 8px}
     <a class="btn" id="gamelink" target="_blank" rel="noopener">Buka game ↗</a>
     <button id="discard" type="button" disabled>Batalkan perubahan</button>
     <button class="primary" id="save" type="button" disabled>Simpan &amp; terapkan</button>
+    <button id="pwbtn" type="button">Ganti password</button>
     <button id="logout" type="button">Keluar</button>
   </header>
   <div class="themebar">
@@ -130,6 +134,16 @@ td input[type=date]{width:auto;padding:4px 8px}
     <section class="panel" id="tab-history" hidden></section>
   </main>
 </div>
+<dialog id="pwdlg">
+  <form id="pwform">
+    <div><h2>Ganti password admin</h2><p class="hint">Minimal 8 karakter. Perangkat lain yang sedang masuk akan otomatis keluar.</p></div>
+    <label>Password sekarang<input type="password" id="pwcur" autocomplete="current-password" required></label>
+    <label>Password baru<input type="password" id="pwnew" autocomplete="new-password" minlength="8" required></label>
+    <label>Ulangi password baru<input type="password" id="pwnew2" autocomplete="new-password" minlength="8" required></label>
+    <div class="err" id="pwerr"></div>
+    <div class="row" style="justify-content:flex-end"><button type="button" id="pwcancel">Batal</button><button class="primary" type="submit">Simpan password</button></div>
+  </form>
+</dialog>
 <input type="file" id="picker" hidden>
 <div id="toast" hidden></div>
 
@@ -158,6 +172,14 @@ $('lform').onsubmit = async (e) => {
   e.preventDefault(); $('lerr').textContent = '';
   try { await api('POST', '/api/login', { password: $('lpass').value }); $('lpass').value = ''; await boot(); }
   catch (err) { $('lerr').textContent = err.message; }
+};
+$('pwbtn').onclick = () => { $('pwform').reset(); $('pwerr').textContent = ''; $('pwdlg').showModal(); $('pwcur').focus(); };
+$('pwcancel').onclick = () => $('pwdlg').close();
+$('pwform').onsubmit = async (e) => {
+  e.preventDefault(); $('pwerr').textContent = '';
+  if ($('pwnew').value !== $('pwnew2').value) { $('pwerr').textContent = 'Password baru dan ulangannya tidak sama.'; return; }
+  try { await api('POST', '/api/password', { current: $('pwcur').value, next: $('pwnew').value }); $('pwform').reset(); $('pwdlg').close(); toast('Password admin diganti.'); }
+  catch (err) { $('pwerr').textContent = err.message; }
 };
 $('logout').onclick = async () => { if (dirty() && !confirm('Ada perubahan yang belum disimpan. Tetap keluar?')) return; await api('POST', '/api/logout'); cfg = null; showLogin(); };
 

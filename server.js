@@ -79,6 +79,7 @@ const q = {
   addSession: db.prepare('INSERT INTO sessions (token, expires) VALUES (?, ?)'),
   session: db.prepare('SELECT expires FROM sessions WHERE token = ?'),
   delSession: db.prepare('DELETE FROM sessions WHERE token = ?'),
+  delOtherSessions: db.prepare('DELETE FROM sessions WHERE token != ?'),
   pruneSessions: db.prepare('DELETE FROM sessions WHERE expires < ?'),
 };
 function saveVersion(themeId, data, note) {
@@ -215,6 +216,19 @@ async function api(req, res, url) {
   if (m !== 'GET' && !(req.headers['content-type'] || '').startsWith('application/json')) return json(res, 415, { error: 'Harus JSON.' });
 
   if (p === '/api/defaults' && m === 'GET') return json(res, 200, DEFAULTS);
+  // change the admin password from the UI (stored in data/admin-password.txt; other sessions are signed out)
+  if (p === '/api/password' && m === 'POST') {
+    if (process.env.CMS_PASSWORD) return json(res, 409, { error: 'Password diatur lewat variabel CMS_PASSWORD di server, jadi tidak bisa diganti dari sini.' });
+    const body = await readBody(req, 4096);
+    const a = Buffer.from(String(body.current || '')), b = Buffer.from(PASSWORD);
+    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return json(res, 403, { error: 'Password sekarang salah.' });
+    const next = typeof body.next === 'string' ? body.next.trim() : '';
+    if (next.length < 8 || next.length > 128) return json(res, 422, { error: 'Password baru minimal 8 karakter.' });
+    fs.writeFileSync(path.join(DATA, 'admin-password.txt'), next + '\n', { mode: 0o600 });
+    PASSWORD = next;
+    q.delOtherSessions.run(cookies(req).cms_session || '');
+    return json(res, 200, { ok: true });
+  }
 
   // themes
   if (p === '/api/themes' && m === 'GET') return json(res, 200, q.themes.all());
