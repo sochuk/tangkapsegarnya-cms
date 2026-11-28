@@ -1,0 +1,328 @@
+// Tangkap Segarnya! CMS — admin UI + API. Local SQLite database (node:sqlite, Node 22.5+), no dependencies.
+// Model: many themes (assets, texts, rules) → each theme has share links → each link is opened on any number of billboards.
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const { DatabaseSync } = require('node:sqlite');
+
+const PORT = process.env.PORT || 4000;
+const GAME_URL = (process.env.GAME_URL || 'http://localhost:3000').replace(/\/+$/, '');
+const DATA = path.join(__dirname, 'data');
+const PUB = path.join(__dirname, 'public');
+const DEFAULTS = JSON.parse(fs.readFileSync(path.join(__dirname, 'defaults.json'), 'utf8'));
+const MAX_UPLOAD = 8 * 1024 * 1024;
+const KEEP_VERSIONS = 50;
+fs.mkdirSync(DATA, { recursive: true });
+
+// ---------- admin password ----------
+let PASSWORD = process.env.CMS_PASSWORD;
+if (!PASSWORD) {
+  const pf = path.join(DATA, 'admin-password.txt');
+  try { PASSWORD = fs.readFileSync(pf, 'utf8').trim(); } catch {}
+  if (!PASSWORD) { PASSWORD = crypto.randomBytes(6).toString('base64url'); fs.writeFileSync(pf, PASSWORD + '\n'); }
+  console.log('Password admin ada di data/admin-password.txt');
+}
+
+// ---------- database ----------
+const db = new DatabaseSync(path.join(DATA, 'cms.db'));
+db.exec(`
+  PRAGMA journal_mode = WAL;
+  PRAGMA foreign_keys = ON;
+  CREATE TABLE IF NOT EXISTS themes (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, created_at TEXT NOT NULL);
+  CREATE TABLE IF NOT EXISTS config_versions (id INTEGER PRIMARY KEY AUTOINCREMENT, data TEXT NOT NULL, note TEXT, created_at TEXT NOT NULL);
+  CREATE TABLE IF NOT EXISTS links (token TEXT PRIMARY KEY, theme_id INTEGER NOT NULL REFERENCES themes(id) ON DELETE CASCADE, label TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1, expires_on TEXT, created_at TEXT NOT NULL);
+  CREATE TABLE IF NOT EXISTS assets (id TEXT PRIMARY KEY, name TEXT NOT NULL, mime TEXT NOT NULL, size INTEGER NOT NULL, data BLOB NOT NULL, created_at TEXT NOT NULL);
+  CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, expires INTEGER NOT NULL);
+`);
+const now = () => new Date().toISOString();
+// migration from the single-config version: attach existing versions to a first theme
+if (!db.prepare('PRAGMA table_info(config_versions)').all().some(c => c.name === 'theme_id')) {
+  db.exec('ALTER TABLE config_versions ADD COLUMN theme_id INTEGER REFERENCES themes(id) ON DELETE CASCADE');
+}
+db.exec('CREATE INDEX IF NOT EXISTS cv_theme ON config_versions (theme_id, id)');
+if (!db.prepare('SELECT 1 FROM themes LIMIT 1').get()) {
+  const id = Number(db.prepare('INSERT INTO themes (name, created_at) VALUES (?, ?)').run(DEFAULTS.texts.title, now()).lastInsertRowid);
+  db.prepare('UPDATE config_versions SET theme_id = ? WHERE theme_id IS NULL').run(id);
+  if (!db.prepare('SELECT 1 FROM config_versions WHERE theme_id = ?').get(id)) {
+    db.prepare('INSERT INTO config_versions (theme_id, data, note, created_at) VALUES (?, ?, ?, ?)').run(id, JSON.stringify(DEFAULTS), 'Config bawaan', now());
+  }
+}
+
+const q = {
+  themes: db.prepare(`SELECT t.id, t.name, t.created_at, (SELECT created_at FROM config_versions WHERE theme_id = t.id ORDER BY id DESC LIMIT 1) AS updated_at,
+    (SELECT COUNT(*) FROM links WHERE theme_id = t.id) AS links FROM themes t ORDER BY t.id`),
+  theme: db.prepare('SELECT id, name FROM themes WHERE id = ?'),
+  firstTheme: db.prepare('SELECT id FROM themes ORDER BY id LIMIT 1'),
+  addTheme: db.prepare('INSERT INTO themes (name, created_at) VALUES (?, ?)'),
+  renameTheme: db.prepare('UPDATE themes SET name = ? WHERE id = ?'),
+  delTheme: db.prepare('DELETE FROM themes WHERE id = ?'),
+  latest: db.prepare('SELECT id, data, created_at FROM config_versions WHERE theme_id = ? ORDER BY id DESC LIMIT 1'),
+  allLatest: db.prepare('SELECT data FROM config_versions WHERE id IN (SELECT MAX(id) FROM config_versions GROUP BY theme_id)'),
+  version: db.prepare('SELECT id, data FROM config_versions WHERE id = ? AND theme_id = ?'),
+  versions: db.prepare('SELECT id, note, created_at FROM config_versions WHERE theme_id = ? ORDER BY id DESC LIMIT ?'),
+  addVersion: db.prepare('INSERT INTO config_versions (theme_id, data, note, created_at) VALUES (?, ?, ?, ?)'),
+  pruneVersions: db.prepare('DELETE FROM config_versions WHERE theme_id = ? AND id NOT IN (SELECT id FROM config_versions WHERE theme_id = ? ORDER BY id DESC LIMIT ?)'),
+  links: db.prepare('SELECT token, label, active, expires_on, created_at FROM links WHERE theme_id = ? ORDER BY created_at'),
+  link: db.prepare('SELECT token, theme_id, label, active, expires_on FROM links WHERE token = ?'),
+  addLink: db.prepare('INSERT INTO links (token, theme_id, label, active, expires_on, created_at) VALUES (?, ?, ?, 1, ?, ?)'),
+  updLink: db.prepare('UPDATE links SET label = ?, active = ?, expires_on = ? WHERE token = ?'),
+  delLink: db.prepare('DELETE FROM links WHERE token = ?'),
+  asset: db.prepare('SELECT mime, data FROM assets WHERE id = ?'),
+  assets: db.prepare('SELECT id, name, mime, size, created_at FROM assets ORDER BY created_at DESC'),
+  addAsset: db.prepare('INSERT OR IGNORE INTO assets (id, name, mime, size, data, created_at) VALUES (?, ?, ?, ?, ?, ?)'),
+  delAsset: db.prepare('DELETE FROM assets WHERE id = ?'),
+  addSession: db.prepare('INSERT INTO sessions (token, expires) VALUES (?, ?)'),
+  session: db.prepare('SELECT expires FROM sessions WHERE token = ?'),
+  delSession: db.prepare('DELETE FROM sessions WHERE token = ?'),
+  pruneSessions: db.prepare('DELETE FROM sessions WHERE expires < ?'),
+};
+function saveVersion(themeId, data, note) {
+  const id = Number(q.addVersion.run(themeId, data, note || null, now()).lastInsertRowid);
+  q.pruneVersions.run(themeId, themeId, KEEP_VERSIONS);
+  return id;
+}
+function themeConfig(themeId) {
+  const row = q.latest.get(themeId);
+  return row && { ...JSON.parse(row.data), version: row.id, updatedAt: row.created_at };
+}
+// a link is usable while active and not past its last day (inclusive, server local time)
+function linkState(l) {
+  if (!l) return 'missing';
+  if (!l.active) return 'inactive';
+  if (l.expires_on && Date.now() > new Date(l.expires_on + 'T23:59:59.999').getTime()) return 'expired';
+  return 'ok';
+}
+
+// ---------- config validation ----------
+const MIMES = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif', 'image/svg+xml': 'svg', 'audio/mpeg': 'mp3', 'audio/ogg': 'ogg', 'audio/wav': 'wav', 'audio/x-wav': 'wav', 'audio/mp4': 'm4a', 'audio/x-m4a': 'm4a' };
+const ASSET_RE = /^[a-f0-9]{32}\.(png|jpg|webp|gif|svg|mp3|ogg|wav|m4a)$/;
+const SPRITES = ['', 'water', 'flavor', 'orange', 'straw', 'apple', 'grape', 'bomb'];
+const RULES = { // [min, max]
+  roundSeconds: [10, 600], resultsSeconds: [3, 120], autoStartDelay: [0, 30], soloWaitSeconds: [0, 300], stunSeconds: [0, 10], catcherSpeed: [200, 4000],
+  spawnStart: [0.1, 5], spawnEnd: [0.1, 5], fallStart: [50, 3000], fallEnd: [50, 3000],
+};
+const str = (v, max, def = '') => (typeof v === 'string' ? v.trim().slice(0, max) : def);
+const num = (v, min, max, def) => { const n = Number(v); return Number.isFinite(n) && v !== '' && v !== null ? Math.min(max, Math.max(min, n)) : def; };
+const assetUrl = (v) => { const s = str(v, 200); return s.startsWith('/uploads/') && ASSET_RE.test(s.slice(9)) ? s : ''; };
+const dateOrNull = (v) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !isNaN(new Date(v)) ? v : null);
+
+function cleanConfig(c) {
+  const errors = [];
+  if (!c || typeof c !== 'object') return { errors: ['Config tidak valid'] };
+  const t = c.texts || {}, r = c.rules || {}, a = c.assets || {}, s = c.sounds || {};
+  const out = {
+    texts: {
+      title: str(t.title, 60) || DEFAULTS.texts.title,
+      lobbySubtitle: str(t.lobbySubtitle, 120),
+      thanks: str(t.thanks, 80) || DEFAULTS.texts.thanks,
+      botName: str(t.botName, 14) || DEFAULTS.texts.botName,
+    },
+    rules: {},
+    items: [],
+    assets: { background: assetUrl(a.background), phoneBackground: assetUrl(a.phoneBackground), catcher1: assetUrl(a.catcher1), catcher2: assetUrl(a.catcher2) },
+    sounds: { normal: assetUrl(s.normal), bonus: assetUrl(s.bonus), bomb: assetUrl(s.bomb), music: assetUrl(s.music) },
+  };
+  for (const [k, [min, max]] of Object.entries(RULES)) out.rules[k] = num(r[k], min, max, DEFAULTS.rules[k]);
+  const items = Array.isArray(c.items) ? c.items.slice(0, 30) : [];
+  const ids = new Set();
+  items.forEach((it, i) => {
+    if (!it || typeof it !== 'object') return;
+    let id = str(it.id, 40).replace(/[^a-z0-9_-]/gi, '') || 'item' + (i + 1);
+    while (ids.has(id)) id += '_';
+    ids.add(id);
+    const item = {
+      id,
+      name: str(it.name, 40) || 'Item ' + (i + 1),
+      sprite: SPRITES.includes(it.sprite) ? it.sprite : '',
+      image: assetUrl(it.image),
+      type: ['normal', 'bonus', 'bomb'].includes(it.type) ? it.type : 'normal',
+      group: str(it.group, 30) || 'Lainnya',
+      points: Math.round(num(it.points, -1000, 1000, 0)),
+      weight: num(it.weight, 0, 1000, 10),
+      size: Math.round(num(it.size, 40, 300, 110)),
+      color: /^#[0-9a-f]{6}$/i.test(it.color) ? it.color : '#ffb347',
+    };
+    if (!item.image && !item.sprite) errors.push(`Item "${item.name}" belum punya gambar.`);
+    out.items.push(item);
+  });
+  if (!out.items.some(it => it.weight > 0)) errors.push('Minimal satu item harus punya peluang muncul lebih dari 0.');
+  if (out.items.filter(it => it.weight > 0 && it.type !== 'bomb').length === 0) errors.push('Minimal satu item yang bukan bom harus bisa muncul.');
+  return { config: out, errors };
+}
+
+// ---------- http helpers ----------
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon' };
+function json(res, status, data, extra = {}) { res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...extra }); res.end(JSON.stringify(data)); }
+function readBody(req, limit) {
+  return new Promise((resolve, reject) => {
+    const chunks = []; let size = 0;
+    req.on('data', (c) => { size += c.length; if (size > limit) { reject(Object.assign(new Error('too big'), { status: 413 })); req.destroy(); } else chunks.push(c); });
+    req.on('end', () => { try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}')); } catch { reject(Object.assign(new Error('bad json'), { status: 400 })); } });
+    req.on('error', reject);
+  });
+}
+function cookies(req) { const out = {}; for (const p of (req.headers.cookie || '').split(';')) { const i = p.indexOf('='); if (i > 0) out[p.slice(0, i).trim()] = decodeURIComponent(p.slice(i + 1).trim()); } return out; }
+function authed(req) { const t = cookies(req).cms_session; if (!t) return false; const s = q.session.get(t); return !!s && s.expires > Date.now(); }
+const fails = new Map(); // ip -> { n, until }
+function referencedAssets() {
+  const set = new Set();
+  for (const { data } of q.allLatest.all()) for (const m of data.matchAll(/"\/uploads\/([^"]+)"/g)) set.add(m[1]);
+  return set;
+}
+const PUBLIC = { 'Access-Control-Allow-Origin': '*' };
+
+// ---------- routes ----------
+async function api(req, res, url) {
+  const p = url.pathname, m = req.method;
+  let mm;
+
+  // ----- public: read by the game server -----
+  if ((mm = p.match(/^\/api\/links\/([A-Za-z0-9_-]{8,40})\/config$/)) && m === 'GET') {
+    const l = q.link.get(mm[1]); const st = linkState(l);
+    if (st === 'missing') return json(res, 404, { error: 'Link tidak ditemukan.', state: st }, PUBLIC);
+    if (st !== 'ok') return json(res, 410, { error: st === 'expired' ? 'Masa berlaku link sudah habis.' : 'Link sedang dinonaktifkan.', state: st }, PUBLIC);
+    return json(res, 200, { ...themeConfig(l.theme_id), link: { label: l.label } }, PUBLIC);
+  }
+  if (p === '/api/config' && m === 'GET') return json(res, 200, themeConfig(q.firstTheme.get().id), PUBLIC); // default theme (game opened without a link)
+
+  if (p === '/api/session' && m === 'GET') return json(res, 200, { loggedIn: authed(req), gameUrl: GAME_URL });
+  if (p === '/api/login' && m === 'POST') {
+    const ip = req.socket.remoteAddress; const f = fails.get(ip);
+    if (f && f.until > Date.now()) return json(res, 429, { error: 'Terlalu banyak percobaan. Coba lagi sebentar.' });
+    const body = await readBody(req, 4096);
+    const a = Buffer.from(String(body.password || '')), b = Buffer.from(PASSWORD);
+    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+      const n = (f?.n || 0) + 1; fails.set(ip, { n, until: n >= 5 ? Date.now() + 30000 : 0 });
+      return json(res, 401, { error: 'Password salah.' });
+    }
+    fails.delete(ip);
+    const token = crypto.randomBytes(24).toString('base64url');
+    q.pruneSessions.run(Date.now()); q.addSession.run(token, Date.now() + 7 * 864e5);
+    return json(res, 200, { ok: true }, { 'Set-Cookie': `cms_session=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${7 * 86400}` });
+  }
+  if (p === '/api/logout' && m === 'POST') {
+    const t = cookies(req).cms_session; if (t) q.delSession.run(t);
+    return json(res, 200, { ok: true }, { 'Set-Cookie': 'cms_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0' });
+  }
+
+  // ----- admin only; JSON content type blocks simple cross-site form posts -----
+  if (!authed(req)) return json(res, 401, { error: 'Silakan masuk dulu.' });
+  if (m !== 'GET' && !(req.headers['content-type'] || '').startsWith('application/json')) return json(res, 415, { error: 'Harus JSON.' });
+
+  if (p === '/api/defaults' && m === 'GET') return json(res, 200, DEFAULTS);
+
+  // themes
+  if (p === '/api/themes' && m === 'GET') return json(res, 200, q.themes.all());
+  if (p === '/api/themes' && m === 'POST') {
+    const body = await readBody(req, 4096);
+    const src = body.copyFrom ? q.latest.get(Number(body.copyFrom)) : null;
+    if (body.copyFrom && !src) return json(res, 404, { error: 'Tema sumber tidak ditemukan.' });
+    const name = str(body.name, 60) || 'Tema baru';
+    const id = Number(q.addTheme.run(name, now()).lastInsertRowid);
+    saveVersion(id, src ? src.data : JSON.stringify(DEFAULTS), src ? `Disalin dari tema #${body.copyFrom}` : 'Config bawaan');
+    return json(res, 200, { id, name });
+  }
+  if ((mm = p.match(/^\/api\/themes\/(\d+)(\/.*)?$/))) {
+    const themeId = Number(mm[1]), sub = mm[2] || '';
+    const theme = q.theme.get(themeId);
+    if (!theme) return json(res, 404, { error: 'Tema tidak ditemukan.' });
+    if (sub === '' && m === 'PATCH') {
+      const body = await readBody(req, 4096); const name = str(body.name, 60);
+      if (!name) return json(res, 422, { error: 'Nama tema wajib diisi.' });
+      q.renameTheme.run(name, themeId); return json(res, 200, { id: themeId, name });
+    }
+    if (sub === '' && m === 'DELETE') {
+      if (q.themes.all().length <= 1) return json(res, 409, { error: 'Tema terakhir tidak bisa dihapus.' });
+      q.delTheme.run(themeId); return json(res, 200, { ok: true });
+    }
+    if (sub === '/config' && m === 'GET') return json(res, 200, themeConfig(themeId));
+    if (sub === '/config' && m === 'PUT') {
+      const body = await readBody(req, 512 * 1024);
+      const { config, errors } = cleanConfig(body.config);
+      if (errors.length) return json(res, 422, { error: errors.join(' '), errors });
+      saveVersion(themeId, JSON.stringify(config), str(body.note, 120));
+      return json(res, 200, themeConfig(themeId));
+    }
+    if (sub === '/versions' && m === 'GET') return json(res, 200, q.versions.all(themeId, KEEP_VERSIONS));
+    if ((mm = sub.match(/^\/versions\/(\d+)\/restore$/)) && m === 'POST') {
+      const row = q.version.get(Number(mm[1]), themeId);
+      if (!row) return json(res, 404, { error: 'Versi tidak ditemukan.' });
+      saveVersion(themeId, row.data, `Dikembalikan dari versi #${row.id}`);
+      return json(res, 200, themeConfig(themeId));
+    }
+    if (sub === '/links' && m === 'GET') return json(res, 200, q.links.all(themeId).map(l => ({ ...l, active: !!l.active, state: linkState(l) })));
+    if (sub === '/links' && m === 'POST') {
+      const body = await readBody(req, 4096);
+      const label = str(body.label, 80);
+      if (!label) return json(res, 422, { error: 'Isi nama perusahaan atau keterangan link.' });
+      const token = crypto.randomBytes(9).toString('base64url');
+      q.addLink.run(token, themeId, label, dateOrNull(body.expiresOn), now());
+      return json(res, 200, { token });
+    }
+  }
+  if ((mm = p.match(/^\/api\/links\/([A-Za-z0-9_-]{8,40})$/))) {
+    const l = q.link.get(mm[1]);
+    if (!l) return json(res, 404, { error: 'Link tidak ditemukan.' });
+    if (m === 'PATCH') {
+      const body = await readBody(req, 4096);
+      const label = body.label !== undefined ? str(body.label, 80) : l.label;
+      if (!label) return json(res, 422, { error: 'Keterangan link wajib diisi.' });
+      q.updLink.run(label, body.active !== undefined ? (body.active ? 1 : 0) : l.active, body.expiresOn !== undefined ? dateOrNull(body.expiresOn) : l.expires_on, l.token);
+      return json(res, 200, { ok: true });
+    }
+    if (m === 'DELETE') { q.delLink.run(l.token); return json(res, 200, { ok: true }); }
+  }
+
+  // assets (shared by all themes)
+  if (p === '/api/assets' && m === 'GET') {
+    const used = referencedAssets();
+    return json(res, 200, q.assets.all().map(a => ({ ...a, url: '/uploads/' + a.id, used: used.has(a.id) })));
+  }
+  if (p === '/api/assets' && m === 'POST') {
+    const body = await readBody(req, Math.ceil(MAX_UPLOAD * 1.4) + 4096);
+    const ext = MIMES[body.type];
+    if (!ext) return json(res, 415, { error: 'Format file tidak didukung. Pakai PNG, JPG, WEBP, GIF, SVG, MP3, OGG, WAV, atau M4A.' });
+    const data = Buffer.from(String(body.data || ''), 'base64');
+    if (!data.length) return json(res, 400, { error: 'File kosong.' });
+    if (data.length > MAX_UPLOAD) return json(res, 413, { error: 'File terlalu besar (maks 8 MB).' });
+    const id = crypto.createHash('sha256').update(data).digest('hex').slice(0, 32) + '.' + ext;
+    q.addAsset.run(id, str(body.name, 120) || id, body.type.replace('x-', ''), data.length, data, now());
+    return json(res, 200, { id, url: '/uploads/' + id });
+  }
+  if ((mm = p.match(/^\/api\/assets\/([a-f0-9]{32}\.[a-z0-9]+)$/)) && m === 'DELETE') {
+    if (referencedAssets().has(mm[1])) return json(res, 409, { error: 'File ini masih dipakai oleh salah satu tema.' });
+    q.delAsset.run(mm[1]);
+    return json(res, 200, { ok: true });
+  }
+  return json(res, 404, { error: 'Tidak ditemukan.' });
+}
+
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url, 'http://x');
+  try {
+    if (url.pathname.startsWith('/api/')) return await api(req, res, url);
+    if (url.pathname.startsWith('/uploads/')) {
+      const id = url.pathname.slice(9);
+      const row = ASSET_RE.test(id) && q.asset.get(id);
+      if (!row) { res.writeHead(404); return res.end(); }
+      res.writeHead(200, {
+        'Content-Type': row.mime, 'Cache-Control': 'public, max-age=31536000, immutable', 'Access-Control-Allow-Origin': '*',
+        'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox",
+      });
+      return res.end(Buffer.from(row.data));
+    }
+    const p = url.pathname === '/' ? '/index.html' : url.pathname;
+    const file = path.normalize(path.join(PUB, p));
+    if (!file.startsWith(PUB)) { res.writeHead(403); return res.end(); }
+    fs.readFile(file, (err, data) => {
+      if (err) { res.writeHead(404, { 'Content-Type': 'text/plain' }); return res.end('Tidak ditemukan'); }
+      res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache', 'X-Frame-Options': 'DENY' });
+      res.end(data);
+    });
+  } catch (e) {
+    if (!res.headersSent) json(res, e.status || 500, { error: e.status === 413 ? 'File terlalu besar (maks 8 MB).' : e.status === 400 ? 'Data tidak valid.' : 'Terjadi kesalahan di server.' });
+    if (!e.status) console.error(e);
+  }
+});
+server.listen(PORT, () => console.log(`CMS Tangkap Segarnya! jalan di http://localhost:${PORT}  (game: ${GAME_URL})`));

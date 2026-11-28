@@ -1,0 +1,118 @@
+{
+  "texts": {
+    "title": "Tangkap Segarnya!",
+    "lobbySubtitle": "Pindai QR dengan HP kamu untuk ikut main",
+    "thanks": "Terima kasih sudah main!",
+    "botName": "Bot"
+  },
+  "rules": {
+    "roundSeconds": 60,
+    "resultsSeconds": 12,
+    "autoStartDelay": 3,
+    "soloWaitSeconds": 10,
+    "stunSeconds": 1.2,
+    "catcherSpeed": 1150,
+    "spawnStart": 0.6,
+    "spawnEnd": 0.3,
+    "fallStart": 380,
+    "fallEnd": 640
+  },
+  "items": [
+    {
+      "id": "water",
+      "name": "Botol air",
+      "sprite": "water",
+      "image": "",
+      "type": "normal",
+      "group": "Air",
+      "points": 10,
+      "weight": 34,
+      "size": 130,
+      "color": "#4fc3f7"
+    },
+    {
+      "id": "orange",
+      "name": "Jeruk",
+      "sprite": "orange",
+      "image": "",
+      "type": "normal",
+      "group": "Buah",
+      "points": 5,
+      "weight": 10,
+      "size": 110,
+      "color": "#ffb347"
+    },
+    {
+      "id": "straw",
+      "name": "Stroberi",
+      "sprite": "straw",
+      "image": "",
+      "type": "normal",
+      "group": "Buah",
+      "points": 5,
+      "weight": 10,
+      "size": 110,
+      "color": "#ffb347"
+    },
+    {
+      "id": "apple",
+      "name": "Apel",
+      "sprite": "apple",
+      "image": "",
+      "type": "normal",
+      "group": "Buah",
+      "points": 5,
+      "weight": 10,
+      "size": 110,
+      "color": "#ffb347"
+    },
+    {
+      "id": "grape",
+      "name": "Anggur",
+      "sprite": "grape",
+      "image": "",
+      "type": "normal",
+      "group": "Buah",
+      "points": 5,
+      "weight": 10,
+      "size": 110,
+      "color": "#ffb347"
+    },
+    {
+      "id": "flavor",
+      "name": "Botol rasa buah",
+      "sprite": "flavor",
+      "image": "",
+      "type": "bonus",
+      "group": "Rasa",
+      "points": 20,
+      "weight": 8,
+      "size": 130,
+      "color": "#ff3d7f"
+    },
+    {
+      "id": "bomb",
+      "name": "Bom",
+      "sprite": "bomb",
+      "image": "",
+      "type": "bomb",
+      "group": "Bom",
+      "points": -15,
+      "weight": 18,
+      "size": 120,
+      "color": "#2b2f3a"
+    }
+  ],
+  "assets": {
+    "background": "",
+    "phoneBackground": "",
+    "catcher1": "",
+    "catcher2": ""
+  },
+  "sounds": {
+    "normal": "",
+    "bonus": "",
+    "bomb": "",
+    "music": ""
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "name": "tangkap-segarnya-cms",
+  "version": "0.1.0",
+  "description": "CMS untuk aset, teks, dan aturan game Tangkap Segarnya!",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=22.5"
+  },
+  "private": true
+}

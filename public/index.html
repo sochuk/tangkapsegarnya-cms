@@ -1,0 +1,502 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CMS · Tangkap Segarnya!</title>
+<style>
+:root{--ink:#17324d;--mut:#5d7389;--line:#d9e3ec;--bg:#f3f7fa;--card:#fff;--acc:#0a7cff;--accD:#0862cc;--bad:#c2372a;--ok:#118a4a;--warn:#b26b00;--r:12px}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+[hidden]{display:none!important}
+h1{font-size:18px;margin:0}h2{font-size:17px;margin:0 0 4px}
+p.hint,.hint{color:var(--mut);font-size:13px;margin:0}
+button,.btn{font:inherit;font-weight:600;border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:9px;padding:7px 14px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+button:hover,.btn:hover{border-color:#b6c6d4;background:#f8fbfd}
+button.primary{background:var(--acc);border-color:var(--acc);color:#fff}button.primary:hover{background:var(--accD)}
+button.danger{color:var(--bad)}button.danger:hover{border-color:var(--bad)}
+button:disabled{opacity:.5;cursor:default}
+button.sm{padding:4px 10px;font-size:13px}
+input,select{font:inherit;color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:7px 10px;background:#fff;width:100%;min-width:0}
+input:focus,select:focus{outline:2px solid #9cc8ff;border-color:var(--acc)}
+input[type=color]{padding:2px;height:36px}
+label{display:grid;gap:4px;font-size:13px;font-weight:600;color:var(--mut)}
+label .hint{font-weight:400}
+
+/* login */
+#login{min-height:100vh;display:grid;place-items:center;padding:20px}
+#login form{background:#fff;border:1px solid var(--line);border-radius:16px;padding:28px;width:min(360px,100%);display:grid;gap:14px;box-shadow:0 8px 30px #17324d14}
+.err{color:var(--bad);font-size:14px;min-height:1.3em}
+
+/* app */
+header{position:sticky;top:0;z-index:5;background:#fff;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:12px;padding:10px 20px;flex-wrap:wrap}
+header .sp{flex:1}
+#status{font-size:13px;font-weight:600;padding:3px 10px;border-radius:999px;background:#e8f5ee;color:var(--ok)}
+#status.dirty{background:#fff3df;color:var(--warn)}
+#status.err{background:#fdeceb;color:var(--bad)}
+nav{display:flex;gap:4px;padding:10px 20px 0;max-width:1180px;margin:0 auto;flex-wrap:wrap}
+nav button{border:none;background:none;border-radius:8px 8px 0 0;padding:9px 14px;color:var(--mut)}
+nav button.on{background:#fff;color:var(--ink);box-shadow:0 -1px 0 var(--line),1px 0 0 var(--line),-1px 0 0 var(--line)}
+main{max-width:1180px;margin:0 auto;padding:0 20px 60px}
+.panel{background:#fff;border:1px solid var(--line);border-radius:0 var(--r) var(--r) var(--r);padding:20px;display:grid;gap:18px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(220px,1fr))}
+
+/* items */
+.item{display:grid;grid-template-columns:120px 1fr auto;gap:16px;border:1px solid var(--line);border-radius:var(--r);padding:14px;align-items:start}
+.item.off{opacity:.6}
+.thumb{width:120px;height:120px;border-radius:10px;background:repeating-conic-gradient(#eef3f7 0 25%,#fff 0 50%) 0 0/16px 16px;border:1px solid var(--line);display:grid;place-items:center;overflow:hidden}
+.thumb img{max-width:100%;max-height:100%;object-fit:contain}
+.thumb.wide{width:100%;height:auto;aspect-ratio:16/9}
+.thumb .none{color:var(--mut);font-size:12px;text-align:center;padding:6px}
+.tcol{display:grid;gap:6px}
+.fields{display:grid;gap:10px;align-items:end;grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
+.fields .w2{grid-column:span 2}
+.side{display:grid;gap:6px}
+.badge{display:inline-block;font-size:12px;font-weight:700;border-radius:999px;padding:1px 8px;background:#eef3f7;color:var(--mut)}
+.badge.bonus{background:#fff6cc;color:#8a6a00}.badge.bomb{background:#fdeceb;color:var(--bad)}
+.chance{font-size:12px;color:var(--mut);font-weight:400}
+
+/* assets */
+.slot{border:1px solid var(--line);border-radius:var(--r);padding:14px;display:grid;gap:10px;align-content:start}
+.slot audio{width:100%}
+.lib{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(170px,1fr))}
+.lib .f{border:1px solid var(--line);border-radius:10px;padding:10px;display:grid;gap:6px;font-size:12px}
+.lib .f .thumb{width:100%;height:110px}
+.lib .name{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+table{width:100%;border-collapse:collapse}
+td,th{text-align:left;padding:9px 8px;border-bottom:1px solid var(--line);font-size:14px}
+th{color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+.themebar{max-width:1180px;margin:14px auto 0;padding:0 20px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.themebar label{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--ink)}
+.themebar select{width:auto;min-width:240px;font-weight:600}
+.linkform{display:grid;grid-template-columns:2fr 1fr auto;gap:10px;align-items:end}
+.linkurl{display:flex;gap:6px;align-items:center}
+.linkurl code{font-size:13px;background:#eef3f7;border-radius:6px;padding:4px 8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:340px;display:inline-block}
+.badge.ok{background:#e8f5ee;color:var(--ok)}
+td input[type=date]{width:auto;padding:4px 8px}
+@media (max-width:700px){.linkform{grid-template-columns:1fr}}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 18px;border-radius:10px;font-weight:600;box-shadow:0 8px 30px #0004;z-index:10;max-width:90vw}
+#toast.bad{background:var(--bad)}
+@media (max-width:700px){.item{grid-template-columns:1fr}.fields .w2{grid-column:auto}}
+</style>
+</head>
+<body>
+
+<div id="login" hidden>
+  <form id="lform">
+    <div><h1>CMS Tangkap Segarnya!</h1><p class="hint">Atur gambar, teks, suara, dan aturan game.</p></div>
+    <label>Password admin<input type="password" id="lpass" autocomplete="current-password" required></label>
+    <button class="primary" type="submit">Masuk</button>
+    <div class="err" id="lerr"></div>
+  </form>
+</div>
+
+<div id="app" hidden>
+  <header>
+    <h1>CMS Tangkap Segarnya!</h1>
+    <span id="status">Tersimpan</span>
+    <span class="sp"></span>
+    <a class="btn" id="gamelink" target="_blank" rel="noopener">Buka game ↗</a>
+    <button id="discard" type="button" disabled>Batalkan perubahan</button>
+    <button class="primary" id="save" type="button" disabled>Simpan &amp; terapkan</button>
+    <button id="logout" type="button">Keluar</button>
+  </header>
+  <div class="themebar">
+    <label>Tema <select id="theme"></select></label>
+    <button class="sm" type="button" id="tnew">+ Tema baru</button>
+    <button class="sm" type="button" id="tdup">Duplikat</button>
+    <button class="sm" type="button" id="tren">Ganti nama</button>
+    <button class="sm danger" type="button" id="tdel">Hapus tema</button>
+  </div>
+  <nav id="tabs">
+    <button data-tab="items" class="on">Item jatuh</button>
+    <button data-tab="look">Tampilan &amp; teks</button>
+    <button data-tab="sounds">Suara</button>
+    <button data-tab="rules">Aturan</button>
+    <button data-tab="links">Link billboard</button>
+    <button data-tab="files">File</button>
+    <button data-tab="history">Riwayat</button>
+  </nav>
+  <main>
+    <section class="panel" id="tab-items"></section>
+    <section class="panel" id="tab-look" hidden></section>
+    <section class="panel" id="tab-sounds" hidden></section>
+    <section class="panel" id="tab-rules" hidden></section>
+    <section class="panel" id="tab-links" hidden></section>
+    <section class="panel" id="tab-files" hidden></section>
+    <section class="panel" id="tab-history" hidden></section>
+  </main>
+</div>
+<input type="file" id="picker" hidden>
+<div id="toast" hidden></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (t) => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+let cfg = null, savedJSON = '', DEF = null, gameUrl = '', tab = 'items', themes = [], themeId = null;
+
+async function api(method, url, body) {
+  if (method !== 'GET') body = body || {};
+  const r = await fetch(url, { method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
+  let data = null; try { data = await r.json(); } catch {}
+  if (r.status === 401 && url !== '/api/login') { showLogin(); throw new Error('Sesi habis, silakan masuk lagi.'); }
+  if (!r.ok) throw new Error(data?.error || 'Gagal (' + r.status + ')');
+  return data;
+}
+let toastT;
+function toast(msg, bad) { const t = $('toast'); t.textContent = msg; t.className = bad ? 'bad' : ''; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, bad ? 6000 : 2500); }
+
+// ---------- auth ----------
+function showLogin() { $('app').hidden = true; $('login').hidden = false; $('lpass').focus(); }
+$('lform').onsubmit = async (e) => {
+  e.preventDefault(); $('lerr').textContent = '';
+  try { await api('POST', '/api/login', { password: $('lpass').value }); $('lpass').value = ''; await boot(); }
+  catch (err) { $('lerr').textContent = err.message; }
+};
+$('logout').onclick = async () => { if (dirty() && !confirm('Ada perubahan yang belum disimpan. Tetap keluar?')) return; await api('POST', '/api/logout'); cfg = null; showLogin(); };
+
+async function boot() {
+  const s = await api('GET', '/api/session');
+  gameUrl = s.gameUrl; $('gamelink').href = gameUrl;
+  if (!s.loggedIn) return showLogin();
+  loadSprites();
+  DEF = await api('GET', '/api/defaults');
+  await loadThemes(Number(localStorage.getItem('cmsTheme')) || null);
+  $('login').hidden = true; $('app').hidden = false; render();
+}
+async function loadThemes(selectId) {
+  themes = await api('GET', '/api/themes');
+  const t = themes.find(x => x.id === selectId) || themes[0];
+  themeId = t.id; localStorage.setItem('cmsTheme', themeId);
+  $('theme').innerHTML = themes.map(x => `<option value="${x.id}"${x.id === themeId ? ' selected' : ''}>${esc(x.name)}${x.links ? ` · ${x.links} link` : ''}</option>`).join('');
+  $('tdel').disabled = themes.length <= 1;
+  setConfig(await api('GET', `/api/themes/${themeId}/config`));
+}
+const themeName = () => themes.find(x => x.id === themeId)?.name || '';
+function leaveOk() { return !dirty() || confirm('Ada perubahan yang belum disimpan di tema ini. Buang perubahan?'); }
+$('theme').onchange = async () => {
+  const id = Number($('theme').value);
+  if (!leaveOk()) { $('theme').value = themeId; return; }
+  try { await loadThemes(id); render(); } catch (err) { toast(err.message, true); }
+};
+$('tnew').onclick = async () => {
+  if (!leaveOk()) return;
+  const name = prompt('Nama tema baru (mis. nama brand atau kampanye):', ''); if (!name?.trim()) return;
+  try { const t = await api('POST', '/api/themes', { name }); await loadThemes(t.id); tab = 'items'; render(); toast('Tema dibuat dari config bawaan.'); } catch (err) { toast(err.message, true); }
+};
+$('tdup').onclick = async () => {
+  if (!leaveOk()) return;
+  const name = prompt('Nama tema hasil duplikat:', themeName() + ' (salinan)'); if (!name?.trim()) return;
+  try { const t = await api('POST', '/api/themes', { name, copyFrom: themeId }); await loadThemes(t.id); render(); toast('Tema diduplikat. Link billboard tidak ikut tersalin.'); } catch (err) { toast(err.message, true); }
+};
+$('tren').onclick = async () => {
+  const name = prompt('Nama tema:', themeName()); if (!name?.trim()) return;
+  try { await api('PATCH', `/api/themes/${themeId}`, { name }); const keep = cfg; const saved = savedJSON; await loadThemes(themeId); cfg = keep; savedJSON = saved; markDirty(); } catch (err) { toast(err.message, true); }
+};
+$('tdel').onclick = async () => {
+  const t = themes.find(x => x.id === themeId);
+  if (!confirm(`Hapus tema "${t.name}" beserta riwayatnya${t.links ? ` dan ${t.links} link billboard (billboard yang memakainya akan berhenti)` : ''}? Tidak bisa dibatalkan.`)) return;
+  try { await api('DELETE', `/api/themes/${themeId}`); savedJSON = JSON.stringify(cfg); await loadThemes(null); render(); toast('Tema dihapus.'); } catch (err) { toast(err.message, true); }
+};
+function setConfig(c) {
+  cfg = { texts: c.texts, rules: c.rules, items: c.items, assets: c.assets, sounds: c.sounds };
+  savedJSON = JSON.stringify(cfg); markDirty();
+}
+const dirty = () => cfg && JSON.stringify(cfg) !== savedJSON;
+function markDirty() {
+  const d = dirty(); const s = $('status');
+  s.textContent = d ? 'Belum disimpan' : 'Tersimpan'; s.className = d ? 'dirty' : '';
+  $('save').disabled = !d; $('discard').disabled = !d;
+}
+addEventListener('beforeunload', (e) => { if (dirty()) { e.preventDefault(); e.returnValue = ''; } });
+$('save').onclick = async () => {
+  $('save').disabled = true;
+  try { setConfig(await api('PUT', `/api/themes/${themeId}/config`, { config: cfg })); render(); toast('Tersimpan. Semua billboard tema ini memakai config baru saat kembali ke lobi (maks 15 detik).'); }
+  catch (err) { toast(err.message, true); markDirty(); }
+};
+$('discard').onclick = () => { if (!confirm('Buang semua perubahan yang belum disimpan?')) return; cfg = JSON.parse(savedJSON); markDirty(); render(); };
+
+// built-in sprite previews come from the game's own sprites.js
+let SPR = null;
+function loadSprites() {
+  if (SPR) return;
+  const s = document.createElement('script'); s.src = gameUrl + '/sprites.js';
+  s.onload = () => { SPR = window.SPR; render(); }; s.onerror = () => {};
+  document.head.appendChild(s);
+}
+const SPRITES = { water: 'Botol air', flavor: 'Botol rasa buah', orange: 'Jeruk', straw: 'Stroberi', apple: 'Apel', grape: 'Anggur', bomb: 'Bom' };
+function builtinSrc(kind, it) {
+  if (!SPR) return '';
+  try {
+    if (kind === 'item') return it.sprite ? SPR.url(it.sprite === 'bomb' ? SPR.bomb(String(it.points).replace('-', '−')) : SPR[it.sprite]()) : '';
+    if (kind === 'background' || kind === 'phoneBackground') return SPR.url(SPR.background());
+    if (kind === 'catcher1') return SPR.url(SPR.catcher(1));
+    if (kind === 'catcher2') return SPR.url(SPR.catcher(2));
+  } catch {}
+  return '';
+}
+function thumb(src, wide, note) {
+  return `<div class="thumb${wide ? ' wide' : ''}">${src ? `<img src="${esc(src)}" alt="">` : `<div class="none">${esc(note || (SPR ? 'Belum ada gambar' : 'Pratinjau bawaan butuh game berjalan'))}</div>`}</div>`;
+}
+
+// ---------- upload ----------
+function pickFile(accept) {
+  return new Promise((resolve) => {
+    const p = $('picker'); p.value = ''; p.accept = accept;
+    p.onchange = () => resolve(p.files[0] || null); p.click();
+  });
+}
+async function upload(accept) {
+  const file = await pickFile(accept); if (!file) return null;
+  if (file.size > 8 * 1024 * 1024) { toast('File terlalu besar (maks 8 MB).', true); return null; }
+  const data = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = rej; r.readAsDataURL(file); });
+  toast('Mengunggah ' + file.name + '…');
+  try { const out = await api('POST', '/api/assets', { name: file.name, type: file.type, data }); toast('Terunggah: ' + file.name); return out.url; }
+  catch (err) { toast(err.message, true); return null; }
+}
+const IMG_ACCEPT = 'image/png,image/jpeg,image/webp,image/gif,image/svg+xml';
+const AUD_ACCEPT = 'audio/mpeg,audio/ogg,audio/wav,audio/mp4,audio/x-m4a,.mp3,.ogg,.wav,.m4a';
+
+// ---------- tabs ----------
+$('tabs').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; tab = b.dataset.tab; render(); };
+function render() {
+  if (!cfg) return;
+  for (const b of $('tabs').children) b.classList.toggle('on', b.dataset.tab === tab);
+  for (const t of ['items', 'look', 'sounds', 'rules', 'links', 'files', 'history']) $('tab-' + t).hidden = t !== tab;
+  ({ items: renderItems, look: renderLook, sounds: renderSounds, rules: renderRules, links: renderLinks, files: renderFiles, history: renderHistory })[tab]();
+}
+// inputs carry data-k="path.to.field"; writes go straight into cfg
+function bindInputs(root, onChange) {
+  root.querySelectorAll('[data-k]').forEach(el => {
+    el.addEventListener(el.tagName === 'SELECT' || el.type === 'color' ? 'change' : 'input', () => {
+      const keys = el.dataset.k.split('.'); let o = cfg; for (const k of keys.slice(0, -1)) o = o[k];
+      o[keys.at(-1)] = el.type === 'number' ? (el.value === '' ? '' : Number(el.value)) : el.value;
+      markDirty(); onChange?.(el);
+    });
+  });
+}
+
+// ---------- items ----------
+const TYPE_LABEL = { normal: 'Biasa', bonus: 'Bonus', bomb: 'Bom' };
+function renderItems() {
+  const root = $('tab-items');
+  const total = cfg.items.reduce((a, it) => a + (Number(it.weight) || 0), 0) || 1;
+  const groups = [...new Set(cfg.items.map(i => i.group).filter(Boolean))];
+  root.innerHTML = `
+    <div class="row"><div style="flex:1"><h2>Item yang jatuh</h2>
+      <p class="hint">Unggah gambar PNG/WEBP transparan (persegi, sekitar 400×400). Item dengan <b>grup</b> yang sama digabung jadi satu baris di layar hasil. <b>Bonus</b> menyala dan jatuh lebih cepat; <b>Bom</b> membuat pemain pusing sebentar.</p></div>
+      <button type="button" id="additem">+ Tambah item</button></div>
+    <datalist id="groups">${groups.map(g => `<option value="${esc(g)}">`).join('')}</datalist>
+    ${cfg.items.map((it, i) => `
+      <div class="item${(+it.weight || 0) <= 0 ? ' off' : ''}" data-i="${i}">
+        <div class="tcol">${thumb(it.image || builtinSrc('item', it))}
+          <button class="sm" data-act="img" type="button">${it.image ? 'Ganti gambar' : 'Unggah gambar'}</button>
+          ${it.image ? `<button class="sm" data-act="noimg" type="button">${it.sprite ? 'Pakai bawaan' : 'Hapus gambar'}</button>` : ''}
+        </div>
+        <div class="fields">
+          <label class="w2">Nama<input data-k="items.${i}.name" value="${esc(it.name)}" maxlength="40"></label>
+          <label>Jenis<select data-k="items.${i}.type">${Object.entries(TYPE_LABEL).map(([v, l]) => `<option value="${v}"${it.type === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
+          <label>Grup hasil<input data-k="items.${i}.group" value="${esc(it.group)}" list="groups" maxlength="30"></label>
+          <label>Poin<input type="number" data-k="items.${i}.points" value="${esc(it.points)}" step="1" min="-1000" max="1000"></label>
+          <label>Peluang muncul <span class="chance" data-chance="${i}">${((+it.weight || 0) / total * 100).toFixed(1)}%</span><input type="number" data-k="items.${i}.weight" value="${esc(it.weight)}" min="0" max="1000" step="1"></label>
+          <label>Ukuran (px)<input type="number" data-k="items.${i}.size" value="${esc(it.size)}" min="40" max="300" step="5"></label>
+          <label>Warna percikan<input type="color" data-k="items.${i}.color" value="${esc(it.color)}"></label>
+          <label title="Dipakai jika tidak ada gambar unggahan">Gambar bawaan<select data-k="items.${i}.sprite"><option value="">— tidak ada —</option>${Object.entries(SPRITES).map(([v, l]) => `<option value="${v}"${it.sprite === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
+        </div>
+        <div class="side">
+          <span class="badge ${esc(it.type)}">${TYPE_LABEL[it.type] || ''}</span>
+          <button class="sm" data-act="up" type="button" ${i === 0 ? 'disabled' : ''} title="Naikkan">↑</button>
+          <button class="sm" data-act="down" type="button" ${i === cfg.items.length - 1 ? 'disabled' : ''} title="Turunkan">↓</button>
+          <button class="sm danger" data-act="del" type="button">Hapus</button>
+        </div>
+      </div>`).join('')}
+    <p class="hint">Peluang muncul bom naik sampai 1,4× menjelang akhir ronde. Isi peluang 0 untuk menonaktifkan item tanpa menghapusnya.</p>`;
+  bindInputs(root, (el) => {
+    const k = el.dataset.k;
+    if (k.endsWith('.weight')) {
+      const t = cfg.items.reduce((a, it) => a + (Number(it.weight) || 0), 0) || 1;
+      cfg.items.forEach((it, i) => { const c = root.querySelector(`[data-chance="${i}"]`); if (c) c.textContent = ((+it.weight || 0) / t * 100).toFixed(1) + '%'; el.closest('.item').classList.toggle('off', (+cfg.items[el.closest('.item').dataset.i].weight || 0) <= 0); });
+    }
+    if (k.endsWith('.type') || k.endsWith('.sprite') || k.endsWith('.points') && el.closest('.item').querySelector('select[data-k$=".sprite"]').value === 'bomb') {
+      if (k.endsWith('.points')) { const i = +el.closest('.item').dataset.i; const it = cfg.items[i]; if (!it.image) el.closest('.item').querySelector('.thumb').outerHTML = thumb(builtinSrc('item', it)); }
+      else renderItems();
+    }
+  });
+  $('additem').onclick = () => {
+    let n = cfg.items.length + 1, id; do id = 'item' + n++; while (cfg.items.some(i => i.id === id));
+    cfg.items.push({ id, name: 'Item baru', sprite: '', image: '', type: 'normal', group: 'Lainnya', points: 5, weight: 10, size: 110, color: '#ffb347' });
+    markDirty(); renderItems(); root.lastElementChild.previousElementSibling.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  };
+  root.querySelectorAll('[data-act]').forEach(b => b.onclick = async () => {
+    const i = +b.closest('.item').dataset.i, it = cfg.items[i], act = b.dataset.act;
+    if (act === 'img') { const url = await upload(IMG_ACCEPT); if (url) it.image = url; else return; }
+    if (act === 'noimg') it.image = '';
+    if (act === 'del') { if (!confirm(`Hapus item "${it.name}"? (Bisa dibatalkan sebelum disimpan.)`)) return; cfg.items.splice(i, 1); }
+    if (act === 'up') [cfg.items[i - 1], cfg.items[i]] = [cfg.items[i], cfg.items[i - 1]];
+    if (act === 'down') [cfg.items[i + 1], cfg.items[i]] = [cfg.items[i], cfg.items[i + 1]];
+    markDirty(); renderItems();
+  });
+}
+
+// ---------- look & texts ----------
+const LOOK = [
+  ['background', 'Latar layar besar', 'Gambar 1920×1080 (16:9). Dipotong otomatis agar memenuhi layar.', true],
+  ['phoneBackground', 'Latar HP pemain', 'Opsional. Kosong = pakai latar layar besar.', true],
+  ['catcher1', 'Keranjang Pemain 1', 'Rasio sekitar 16:9 (mis. 640×360), PNG transparan. Bibir keranjang di bagian atas gambar.', true],
+  ['catcher2', 'Keranjang Pemain 2', 'Sama seperti Pemain 1.', true],
+];
+function renderLook() {
+  const root = $('tab-look');
+  root.innerHTML = `
+    <div><h2>Teks</h2><p class="hint">Muncul di layar besar dan HP pemain.</p></div>
+    <div class="grid">
+      <label>Judul game<input data-k="texts.title" value="${esc(cfg.texts.title)}" maxlength="60"></label>
+      <label>Subjudul lobi<input data-k="texts.lobbySubtitle" value="${esc(cfg.texts.lobbySubtitle)}" maxlength="120"></label>
+      <label>Pesan di HP setelah main<input data-k="texts.thanks" value="${esc(cfg.texts.thanks)}" maxlength="80"></label>
+      <label>Nama lawan Bot <span class="hint">Muncul saat pemain main sendirian.</span><input data-k="texts.botName" value="${esc(cfg.texts.botName)}" maxlength="14"></label>
+    </div>
+    <div><h2>Gambar</h2><p class="hint">Kosongkan untuk memakai gambar bawaan game.</p></div>
+    <div class="grid">${LOOK.map(([k, title, hint, wide]) => `
+      <div class="slot" data-k2="${k}"><div><b>${title}</b><p class="hint">${hint}</p></div>
+        ${thumb(cfg.assets[k] || (k === 'phoneBackground' && cfg.assets.background) || builtinSrc(k), wide)}
+        <div class="row"><button class="sm" data-act="up" type="button">${cfg.assets[k] ? 'Ganti' : 'Unggah'}</button>${cfg.assets[k] ? '<button class="sm" data-act="clear" type="button">Pakai bawaan</button>' : '<span class="hint">Bawaan</span>'}</div>
+      </div>`).join('')}</div>`;
+  bindInputs(root);
+  root.querySelectorAll('.slot [data-act]').forEach(b => b.onclick = async () => {
+    const k = b.closest('.slot').dataset.k2;
+    if (b.dataset.act === 'up') { const url = await upload(IMG_ACCEPT); if (!url) return; cfg.assets[k] = url; } else cfg.assets[k] = '';
+    markDirty(); renderLook();
+  });
+}
+
+// ---------- sounds ----------
+const SOUNDS = [
+  ['normal', 'Tangkap item biasa', 'Kosong = bunyi "bip" bawaan.'],
+  ['bonus', 'Tangkap item bonus', 'Kosong = bunyi bawaan.'],
+  ['bomb', 'Kena bom', 'Kosong = bunyi bawaan.'],
+  ['music', 'Musik latar ronde', 'Diputar berulang selama ronde. Kosong = tanpa musik.'],
+];
+function renderSounds() {
+  const root = $('tab-sounds');
+  root.innerHTML = `<div><h2>Suara</h2><p class="hint">MP3, OGG, WAV, atau M4A, maks 8 MB. Efek suara sebaiknya pendek (di bawah 1 detik).</p></div>
+    <div class="grid">${SOUNDS.map(([k, title, hint]) => `
+      <div class="slot" data-k2="${k}"><div><b>${title}</b><p class="hint">${hint}</p></div>
+        ${cfg.sounds[k] ? `<audio controls preload="none" src="${esc(cfg.sounds[k])}"></audio>` : '<span class="hint">Bawaan</span>'}
+        <div class="row"><button class="sm" data-act="up" type="button">${cfg.sounds[k] ? 'Ganti' : 'Unggah'}</button>${cfg.sounds[k] ? '<button class="sm" data-act="clear" type="button">Hapus</button>' : ''}</div>
+      </div>`).join('')}</div>`;
+  root.querySelectorAll('.slot [data-act]').forEach(b => b.onclick = async () => {
+    const k = b.closest('.slot').dataset.k2;
+    if (b.dataset.act === 'up') { const url = await upload(AUD_ACCEPT); if (!url) return; cfg.sounds[k] = url; } else cfg.sounds[k] = '';
+    markDirty(); renderSounds();
+  });
+}
+
+// ---------- rules ----------
+const RULES = [
+  ['roundSeconds', 'Durasi ronde (detik)', 10, 600, 1],
+  ['resultsSeconds', 'Layar hasil (detik)', 3, 120, 1],
+  ['autoStartDelay', 'Mulai otomatis setelah (detik)', 0, 30, 1, 'Setelah kedua pemain terhubung.'],
+  ['soloWaitSeconds', 'Lawan Bot jika sendirian setelah (detik)', 0, 300, 1, '0 = tidak pernah, tunggu pemain kedua.'],
+  ['stunSeconds', 'Pusing kena bom (detik)', 0, 10, 0.1],
+  ['catcherSpeed', 'Kecepatan keranjang (px/detik)', 200, 4000, 10],
+  ['spawnStart', 'Jeda item di awal (detik)', 0.1, 5, 0.05, 'Makin kecil, makin banyak item.'],
+  ['spawnEnd', 'Jeda item di akhir (detik)', 0.1, 5, 0.05],
+  ['fallStart', 'Kecepatan jatuh di awal (px/detik)', 50, 3000, 10],
+  ['fallEnd', 'Kecepatan jatuh di akhir (px/detik)', 50, 3000, 10],
+];
+function renderRules() {
+  const root = $('tab-rules');
+  root.innerHTML = `<div class="row"><div style="flex:1"><h2>Aturan main</h2><p class="hint">Jeda dan kecepatan berubah bertahap dari nilai awal ke nilai akhir selama ronde. Layar 1920 px lebar.</p></div>
+      <button type="button" id="rdef">Kembalikan aturan bawaan</button></div>
+    <div class="grid">${RULES.map(([k, l, min, max, step, hint]) => `<label>${l}${hint ? ` <span class="hint">${hint}</span>` : ''}<input type="number" data-k="rules.${k}" value="${esc(cfg.rules[k])}" min="${min}" max="${max}" step="${step}"></label>`).join('')}</div>`;
+  bindInputs(root);
+  $('rdef').onclick = () => { cfg.rules = { ...DEF.rules }; markDirty(); renderRules(); };
+}
+
+// ---------- links ----------
+const STATE_LABEL = { ok: ['Aktif', 'ok'], inactive: ['Nonaktif', ''], expired: ['Kedaluwarsa', 'bomb'] };
+const linkUrl = (token) => `${gameUrl}/s/${token}`;
+async function renderLinks() {
+  const root = $('tab-links');
+  root.innerHTML = '<p class="hint">Memuat…</p>';
+  let list; try { list = await api('GET', `/api/themes/${themeId}/links`); } catch (err) { root.innerHTML = `<p class="err">${esc(err.message)}</p>`; return; }
+  root.innerHTML = `
+    <div><h2>Link billboard · ${esc(themeName())}</h2>
+      <p class="hint">Buat satu link untuk setiap perusahaan billboard atau kampanye, lalu kirimkan ke mereka. Buka link itu di layar billboard (mode layar penuh/kiosk). Setiap layar yang membukanya otomatis mendapat ruang dan QR sendiri, jadi satu link bisa dipakai di banyak billboard. Menonaktifkan link hanya menghentikan billboard yang memakai link tersebut.</p></div>
+    <form class="linkform" id="lnew">
+      <label>Perusahaan / keterangan<input id="llabel" maxlength="80" placeholder="Contoh: PT Billboard Nusantara · Jakarta" required></label>
+      <label>Berlaku sampai <span class="hint">opsional</span><input type="date" id="lexp"></label>
+      <button class="primary" type="submit">Buat link</button>
+    </form>
+    ${list.length ? `<table><thead><tr><th>Perusahaan</th><th>Link</th><th>Status</th><th>Berlaku sampai</th><th></th></tr></thead><tbody>
+      ${list.map(l => { const [st, cls] = STATE_LABEL[l.state]; return `<tr data-t="${esc(l.token)}">
+        <td><b>${esc(l.label)}</b><div class="hint">Dibuat ${new Date(l.created_at).toLocaleDateString('id-ID')}</div></td>
+        <td><div class="linkurl"><code title="${esc(linkUrl(l.token))}">${esc(linkUrl(l.token))}</code><button class="sm" data-act="copy" type="button">Salin</button><a class="btn sm" style="padding:4px 10px;font-size:13px" href="${esc(linkUrl(l.token))}" target="_blank" rel="noopener">Buka</a></div></td>
+        <td><span class="badge ${cls}">${st}</span></td>
+        <td><input type="date" data-act="exp" value="${esc(l.expires_on || '')}"></td>
+        <td class="row" style="justify-content:flex-end"><button class="sm" data-act="toggle" type="button">${l.active ? 'Nonaktifkan' : 'Aktifkan'}</button><button class="sm" data-act="rename" type="button">Ubah nama</button><button class="sm danger" data-act="del" type="button">Hapus</button></td>
+      </tr>`; }).join('')}</tbody></table>` : '<p class="hint">Belum ada link untuk tema ini.</p>'}`;
+  $('lnew').onsubmit = async (e) => {
+    e.preventDefault();
+    try { const { token } = await api('POST', `/api/themes/${themeId}/links`, { label: $('llabel').value, expiresOn: $('lexp').value || null });
+      await navigator.clipboard?.writeText(linkUrl(token)).catch(() => {}); toast('Link dibuat dan disalin.'); refreshThemeList(); renderLinks(); }
+    catch (err) { toast(err.message, true); }
+  };
+  root.querySelectorAll('tr[data-t] [data-act]').forEach(el => {
+    const token = el.closest('tr').dataset.t, l = list.find(x => x.token === token), act = el.dataset.act;
+    const run = async (fn, msg) => { try { await fn(); if (msg) toast(msg); renderLinks(); } catch (err) { toast(err.message, true); } };
+    if (act === 'exp') el.onchange = () => run(() => api('PATCH', '/api/links/' + token, { expiresOn: el.value || null }), 'Masa berlaku diperbarui.');
+    else el.onclick = async () => {
+      if (act === 'copy') { try { await navigator.clipboard.writeText(linkUrl(token)); toast('Link disalin.'); } catch { prompt('Salin link ini:', linkUrl(token)); } }
+      if (act === 'toggle') run(() => api('PATCH', '/api/links/' + token, { active: !l.active }), l.active ? 'Link dinonaktifkan. Billboard akan berhenti saat kembali ke lobi.' : 'Link diaktifkan.');
+      if (act === 'rename') { const label = prompt('Perusahaan / keterangan:', l.label); if (label?.trim()) run(() => api('PATCH', '/api/links/' + token, { label })); }
+      if (act === 'del') { if (confirm(`Hapus link "${l.label}"? Billboard yang memakainya akan berhenti dan link tidak bisa dipulihkan.`)) run(async () => { await api('DELETE', '/api/links/' + token); refreshThemeList(); }, 'Link dihapus.'); }
+    };
+  });
+}
+async function refreshThemeList() {
+  try { themes = await api('GET', '/api/themes'); for (const o of $('theme').options) { const t = themes.find(x => x.id === Number(o.value)); if (t) o.textContent = t.name + (t.links ? ` · ${t.links} link` : ''); } } catch {}
+}
+
+// ---------- files ----------
+async function renderFiles() {
+  const root = $('tab-files');
+  root.innerHTML = '<p class="hint">Memuat…</p>';
+  let list; try { list = await api('GET', '/api/assets'); } catch (err) { root.innerHTML = `<p class="err">${esc(err.message)}</p>`; return; }
+  const inDraft = JSON.stringify(cfg);
+  root.innerHTML = `<div><h2>File terunggah</h2><p class="hint">Semua file tersimpan di database lokal CMS. File dipakai bersama oleh semua tema. File yang masih dipakai tema mana pun (atau draf ini) tidak bisa dihapus.</p></div>
+    ${list.length ? `<div class="lib">${list.map(f => {
+      const used = f.used || inDraft.includes('"' + f.url + '"');
+      return `<div class="f">${f.mime.startsWith('image/') ? thumb(f.url) : `<audio controls preload="none" src="${esc(f.url)}"></audio>`}
+        <div class="name" title="${esc(f.name)}">${esc(f.name)}</div>
+        <div class="hint">${(f.size / 1024).toFixed(0)} KB · ${new Date(f.created_at).toLocaleDateString('id-ID')}</div>
+        ${used ? '<span class="badge">Dipakai</span>' : `<button class="sm danger" data-del="${esc(f.id)}" type="button">Hapus permanen</button>`}</div>`;
+    }).join('')}</div>` : '<p class="hint">Belum ada file.</p>'}`;
+  root.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
+    if (!confirm('Hapus file ini permanen dari database? Tidak bisa dibatalkan.')) return;
+    try { await api('DELETE', '/api/assets/' + b.dataset.del); toast('File dihapus.'); renderFiles(); } catch (err) { toast(err.message, true); }
+  });
+}
+
+// ---------- history ----------
+async function renderHistory() {
+  const root = $('tab-history');
+  root.innerHTML = '<p class="hint">Memuat…</p>';
+  let list; try { list = await api('GET', `/api/themes/${themeId}/versions`); } catch (err) { root.innerHTML = `<p class="err">${esc(err.message)}</p>`; return; }
+  root.innerHTML = `<div><h2>Riwayat simpan · ${esc(themeName())}</h2><p class="hint">50 versi terakhir tema ini. Mengembalikan versi lama membuat versi baru, jadi versi sekarang tetap ada di riwayat.</p></div>
+    <table><thead><tr><th>Versi</th><th>Waktu</th><th>Catatan</th><th></th></tr></thead><tbody>
+    ${list.map((v, i) => `<tr><td>#${v.id}${i === 0 ? ' <span class="badge">Aktif</span>' : ''}</td><td>${new Date(v.created_at).toLocaleString('id-ID')}</td><td>${esc(v.note || '')}</td>
+      <td>${i === 0 ? '' : `<button class="sm" data-v="${v.id}" type="button">Kembalikan</button>`}</td></tr>`).join('')}
+    </tbody></table>`;
+  root.querySelectorAll('[data-v]').forEach(b => b.onclick = async () => {
+    if (dirty() && !confirm('Perubahan yang belum disimpan akan hilang. Lanjut?')) return;
+    if (!confirm(`Kembalikan config ke versi #${b.dataset.v} dan langsung terapkan ke game?`)) return;
+    try { setConfig(await api('POST', `/api/themes/${themeId}/versions/${b.dataset.v}/restore`)); toast(`Versi #${b.dataset.v} dikembalikan.`); renderHistory(); } catch (err) { toast(err.message, true); }
+  });
+}
+
+boot().catch(err => toast(err.message, true));
+</script>
+</body>
+</html>

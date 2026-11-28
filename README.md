@@ -1,0 +1,65 @@
+# CMS Tangkap Segarnya!
+
+Panel admin untuk mengatur game [Tangkap Segarnya!](../tangkapsegarnya) tanpa mengubah kode: gambar item, latar, keranjang, suara, teks, poin, peluang muncul, dan aturan ronde. Bisa memuat banyak **tema**, dan setiap tema bisa dibagikan lewat **link billboard** ke beberapa perusahaan.
+
+Tanpa dependency. Database memakai SQLite bawaan Node.js (`node:sqlite`), satu file lokal di `data/cms.db`. Isinya tema (dengan riwayat 50 versi terakhir per tema), link billboard, dan semua file yang diunggah.
+
+Hanya Anda (pemegang password admin) yang masuk ke CMS. Perusahaan billboard tidak perlu akun; mereka cukup menerima link.
+
+## Menjalankan
+
+Butuh Node.js 22.5 atau lebih baru.
+
+```
+npm start
+```
+
+Buka `http://localhost:4000`. Saat pertama kali jalan tanpa `CMS_PASSWORD`, password admin dibuat acak dan ditulis ke `data/admin-password.txt`.
+
+Database dari versi sebelumnya (satu config) otomatis dipindahkan menjadi tema pertama.
+
+Jalankan juga game-nya (folder `tangkapsegarnya`, `npm start`). Game mengambil config dari CMS di `http://localhost:4000` secara default.
+
+## Variabel lingkungan
+
+| Variabel | Default | Fungsi |
+| --- | --- | --- |
+| `PORT` | `4000` | Port CMS |
+| `CMS_PASSWORD` | (acak, lihat `data/admin-password.txt`) | Password admin |
+| `GAME_URL` | `http://localhost:3000` | Alamat publik game. Dipakai untuk membuat link billboard, tombol "Buka game", dan pratinjau gambar bawaan. **Wajib diisi dengan domain asli saat deploy.** |
+
+Di sisi game, set `CMS_URL` ke alamat CMS (default `http://localhost:4000`). Kosongkan (`CMS_URL=`) untuk mematikan CMS.
+
+## Tema dan link billboard
+
+```
+Tema (aset, teks, suara, aturan)  ──<  Link billboard (per perusahaan)  ──<  Layar billboard (ruang + QR sendiri)
+```
+
+- **Tema**: pilih di bagian atas CMS. **Tema baru** dimulai dari config bawaan, **Duplikat** menyalin tema yang sedang dibuka (tanpa link-nya). Halaman game tanpa link (`/`) memakai tema pertama.
+- **Link billboard** (tab di setiap tema): isi nama perusahaan, dan masa berlaku kalau perlu, lalu **Buat link**. Link langsung tersalin. Kirim ke perusahaan billboard, dan mereka membukanya di semua layar mereka.
+- **Nonaktifkan** atau **hapus** link hanya menghentikan billboard yang memakai link itu. Masa berlaku dihitung sampai akhir tanggal yang dipilih (jam server).
+- Mengubah tema langsung berlaku untuk semua link dan billboard tema itu.
+- Token link acak (12 karakter), jadi tidak bisa ditebak. Kalau sebuah link bocor, nonaktifkan lalu buat link baru.
+
+## Cara kerja
+
+- **Simpan & terapkan** menyimpan versi config baru. Layar besar mengecek config setiap 15 detik dan setiap kali kembali ke lobi, jadi perubahan muncul tanpa reload dan tidak pernah di tengah ronde. HP pemain memakai config terbaru saat halaman dibuka.
+- Server game meneruskan config dan file dari CMS, lalu menyimpan salinannya di `tangkapsegarnya/.cms-cache/`. Kalau CMS mati saat acara, game tetap jalan dengan config dan gambar terakhir.
+- HP pemain dan billboard hanya perlu menjangkau server game, bukan CMS. Saat deploy, CMS cukup bisa dijangkau oleh server game (misalnya di server yang sama), sedangkan halaman adminnya boleh dibuka hanya untuk Anda.
+- **Riwayat** menyimpan 50 versi terakhir per tema. "Kembalikan" membuat versi baru dari versi lama.
+- **File**: unggahan dipakai bersama oleh semua tema dan disimpan di database dengan nama berdasarkan isi file. File yang masih dipakai tema mana pun tidak bisa dihapus.
+- **Aturan → Lawan Bot jika sendirian setelah**: lama menunggu pemain kedua sebelum pemain tunggal otomatis melawan Bot (0 = tidak pernah). Nama Bot diatur di tab Tampilan & teks.
+
+## Item
+
+Setiap item punya:
+
+- **Jenis**: *Biasa*, *Bonus* (menyala dan jatuh lebih cepat), atau *Bom* (pemain pusing sebentar, peluangnya naik sampai 1,4× menjelang akhir ronde).
+- **Grup hasil**: item dengan grup yang sama digabung jadi satu baris di layar hasil (misalnya semua buah jadi "Buah").
+- **Poin**, **Peluang muncul** (bobot relatif, 0 = nonaktif), **Ukuran**, dan **Warna percikan**.
+- **Gambar**: unggahan (PNG/WEBP transparan, persegi), atau gambar bawaan game sebagai cadangan.
+
+## Backup
+
+Cukup salin folder `data/` (`cms.db` beserta file `-wal`/`-shm` kalau ada). Sebaiknya salin saat CMS sedang mati.
