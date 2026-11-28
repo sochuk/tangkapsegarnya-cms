@@ -134,13 +134,16 @@ td input[type=date]{width:auto;padding:4px 8px}
 <div id="toast" hidden></div>
 
 <script>
+// sub-path the CMS is served under (injected by the server); asset paths in configs stay "/uploads/<id>"
+const BASE = window.CMS_BASE || '';
+const u = (url) => (url && url.startsWith('/uploads/') ? BASE + url : url);
 const $ = (id) => document.getElementById(id);
 const esc = (t) => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 let cfg = null, savedJSON = '', DEF = null, gameUrl = '', tab = 'items', themes = [], themeId = null;
 
 async function api(method, url, body) {
   if (method !== 'GET') body = body || {};
-  const r = await fetch(url, { method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
+  const r = await fetch(BASE + url, { method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
   let data = null; try { data = await r.json(); } catch {}
   if (r.status === 401 && url !== '/api/login') { showLogin(); throw new Error('Sesi habis, silakan masuk lagi.'); }
   if (!r.ok) throw new Error(data?.error || 'Gagal (' + r.status + ')');
@@ -239,7 +242,7 @@ function builtinSrc(kind, it) {
   return '';
 }
 function thumb(src, wide, note) {
-  return `<div class="thumb${wide === 'tall' ? ' tall' : wide ? ' wide' : ''}">${src ? `<img src="${esc(src)}" alt="">` : `<div class="none">${esc(note || (SPR ? 'Belum ada gambar' : 'Pratinjau bawaan butuh game berjalan'))}</div>`}</div>`;
+  return `<div class="thumb${wide === 'tall' ? ' tall' : wide ? ' wide' : ''}">${src ? `<img src="${esc(u(src))}" alt="">` : `<div class="none">${esc(note || (SPR ? 'Belum ada gambar' : 'Pratinjau bawaan butuh game berjalan'))}</div>`}</div>`;
 }
 
 // ---------- upload ----------
@@ -385,7 +388,7 @@ function renderSounds() {
   root.innerHTML = `<div><h2>Suara</h2><p class="hint">MP3, OGG, WAV, atau M4A, maks 8 MB. Efek suara sebaiknya pendek (di bawah 1 detik).</p></div>
     <div class="grid">${SOUNDS.map(([k, title, hint]) => `
       <div class="slot" data-k2="${k}"><div><b>${title}</b><p class="hint">${hint}</p></div>
-        ${cfg.sounds[k] ? `<audio controls preload="none" src="${esc(cfg.sounds[k])}"></audio>` : '<span class="hint">Bawaan</span>'}
+        ${cfg.sounds[k] ? `<audio controls preload="none" src="${esc(u(cfg.sounds[k]))}"></audio>` : '<span class="hint">Bawaan</span>'}
         <div class="row"><button class="sm" data-act="up" type="button">${cfg.sounds[k] ? 'Ganti' : 'Unggah'}</button>${cfg.sounds[k] ? '<button class="sm" data-act="clear" type="button">Hapus</button>' : ''}</div>
       </div>`).join('')}</div>`;
   root.querySelectorAll('.slot [data-act]').forEach(b => b.onclick = async () => {
@@ -471,7 +474,7 @@ async function renderFiles() {
   root.innerHTML = `<div><h2>File terunggah</h2><p class="hint">Semua file tersimpan di database lokal CMS. File dipakai bersama oleh semua tema. File yang masih dipakai tema mana pun (atau draf ini) tidak bisa dihapus.</p></div>
     ${list.length ? `<div class="lib">${list.map(f => {
       const used = f.used || inDraft.includes('"' + f.url + '"');
-      return `<div class="f">${f.mime.startsWith('image/') ? thumb(f.url) : `<audio controls preload="none" src="${esc(f.url)}"></audio>`}
+      return `<div class="f">${f.mime.startsWith('image/') ? thumb(f.url) : `<audio controls preload="none" src="${esc(u(f.url))}"></audio>`}
         <div class="name" title="${esc(f.name)}">${esc(f.name)}</div>
         <div class="hint">${(f.size / 1024).toFixed(0)} KB · ${new Date(f.created_at).toLocaleDateString('id-ID')}</div>
         ${used ? '<span class="badge">Dipakai</span>' : `<button class="sm danger" data-del="${esc(f.id)}" type="button">Hapus permanen</button>`}</div>`;

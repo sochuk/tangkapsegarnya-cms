@@ -7,6 +7,10 @@ const crypto = require('crypto');
 const { DatabaseSync } = require('node:sqlite');
 
 const PORT = process.env.PORT || 4000;
+// BASE_PATH: serve the CMS under a sub-path behind a reverse proxy (e.g. /minigame-cms). Requests without
+// the prefix still work, so the game server can call the container directly.
+const BASE = (() => { let b = (process.env.BASE_PATH || '').trim().replace(/\/+$/, ''); if (b && !b.startsWith('/')) b = '/' + b; return b; })();
+const COOKIE_PATH = BASE || '/';
 const GAME_URL = (process.env.GAME_URL || 'http://localhost:3000').replace(/\/+$/, '');
 const DATA = path.join(__dirname, 'data');
 const PUB = path.join(__dirname, 'public');
@@ -199,11 +203,11 @@ async function api(req, res, url) {
     fails.delete(ip);
     const token = crypto.randomBytes(24).toString('base64url');
     q.pruneSessions.run(Date.now()); q.addSession.run(token, Date.now() + 7 * 864e5);
-    return json(res, 200, { ok: true }, { 'Set-Cookie': `cms_session=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${7 * 86400}` });
+    return json(res, 200, { ok: true }, { 'Set-Cookie': `cms_session=${token}; HttpOnly; SameSite=Strict; Path=${COOKIE_PATH}; Max-Age=${7 * 86400}` });
   }
   if (p === '/api/logout' && m === 'POST') {
     const t = cookies(req).cms_session; if (t) q.delSession.run(t);
-    return json(res, 200, { ok: true }, { 'Set-Cookie': 'cms_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0' });
+    return json(res, 200, { ok: true }, { 'Set-Cookie': `cms_session=; HttpOnly; SameSite=Strict; Path=${COOKIE_PATH}; Max-Age=0` });
   }
 
   // ----- admin only; JSON content type blocks simple cross-site form posts -----
@@ -300,7 +304,10 @@ async function api(req, res, url) {
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
+  if (BASE && url.pathname === BASE) { res.writeHead(301, { Location: BASE + '/' + url.search }); return res.end(); }
+  if (BASE && url.pathname.startsWith(BASE + '/')) url.pathname = url.pathname.slice(BASE.length);
   try {
+    if (url.pathname === '/healthz') { res.writeHead(200, { 'Content-Type': 'text/plain' }); return res.end('ok'); }
     if (url.pathname.startsWith('/api/')) return await api(req, res, url);
     if (url.pathname.startsWith('/uploads/')) {
       const id = url.pathname.slice(9);
@@ -318,6 +325,7 @@ const server = http.createServer(async (req, res) => {
     fs.readFile(file, (err, data) => {
       if (err) { res.writeHead(404, { 'Content-Type': 'text/plain' }); return res.end('Tidak ditemukan'); }
       res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache', 'X-Frame-Options': 'DENY' });
+      if (path.extname(file) === '.html') data = data.toString('utf8').replace('<head>', `<head><script>window.CMS_BASE=${JSON.stringify(BASE)}</script>`);
       res.end(data);
     });
   } catch (e) {
@@ -325,4 +333,4 @@ const server = http.createServer(async (req, res) => {
     if (!e.status) console.error(e);
   }
 });
-server.listen(PORT, () => console.log(`CMS Tangkap Segarnya! jalan di http://localhost:${PORT}  (game: ${GAME_URL})`));
+server.listen(PORT, () => console.log(`CMS Tangkap Segarnya! jalan di http://localhost:${PORT}${BASE}/  (game: ${GAME_URL})`));

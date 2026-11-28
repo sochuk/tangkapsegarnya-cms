@@ -1,0 +1,30 @@
+# Tangkap Segarnya! CMS on primgas-dev-int. Deployed by Jenkins (job "minigame-cms", see Jenkinsfile).
+# Reached only through the shared nginx (/minigame-cms/) on the "stack" network; no public port.
+# One replica on purpose: the SQLite database is a single file in the "minigame-cms-data" volume.
+name: minigame-cms
+
+services:
+  cms:
+    build: { context: .., dockerfile: Dockerfile }
+    image: minigame-cms:latest
+    container_name: minigame-cms
+    restart: unless-stopped
+    environment:
+      BASE_PATH: /minigame-cms
+      GAME_URL: ${GAME_URL:-http://103.127.96.241/minigame}   # public game address, used for billboard links
+    volumes:
+      - data:/app/data                        # cms.db + admin-password.txt — keep! (not touched by docker-cleanup.sh)
+    networks: { stack: { aliases: [minigame-cms] } }
+    mem_limit: 256m
+    stop_grace_period: 10s
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+volumes:
+  data:
+    name: minigame-cms-data
+
+networks:
+  stack:
+    external: true
