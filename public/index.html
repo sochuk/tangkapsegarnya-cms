@@ -382,6 +382,7 @@ function renderLook() {
       <label>Judul game<input data-k="texts.title" value="${esc(cfg.texts.title)}" maxlength="60"></label>
       <label>Subjudul lobi<input data-k="texts.lobbySubtitle" value="${esc(cfg.texts.lobbySubtitle)}" maxlength="120"></label>
       <label>Pesan di HP setelah main<input data-k="texts.thanks" value="${esc(cfg.texts.thanks)}" maxlength="80"></label>
+      <label>Nama lawan Bot <span class="hint">Untuk pemain yang memilih "Main sendiri".</span><input data-k="texts.botName" value="${esc(cfg.texts.botName || '')}" maxlength="14"></label>
     </div>
     <div><h2>Gambar</h2><p class="hint">Kosongkan untuk memakai gambar bawaan game.</p></div>
     <div class="grid">${LOOK.map(([k, title, hint, wide]) => `

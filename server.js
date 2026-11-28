@@ -121,6 +121,7 @@ function cleanConfig(c) {
       title: str(t.title, 60) || DEFAULTS.texts.title,
       lobbySubtitle: str(t.lobbySubtitle, 120),
       thanks: str(t.thanks, 80) || DEFAULTS.texts.thanks,
+      botName: str(t.botName, 14) || DEFAULTS.texts.botName,
     },
     rules: {},
     items: [],
