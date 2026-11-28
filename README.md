@@ -20,12 +20,17 @@ Database dari versi sebelumnya (satu config) otomatis dipindahkan menjadi tema p
 
 Jalankan juga game-nya (folder `tangkapsegarnya`, `npm start`). Game mengambil config dari CMS di `http://localhost:4000` secara default.
 
+## Deploy
+
+Sekarang berjalan di http://103.150.227.194:8091/ (container `minigame-cms`), dideploy otomatis setiap ada push ke `main`. Konfigurasi dan skrip auto-deploy ada di repo game ([tangkapsegarnya-fe](https://github.com/sochuk/tangkapsegarnya-fe), folder `deploy/vps/`). Password admin: `docker exec minigame-cms cat /app/data/admin-password.txt` di server.
+
 ## Variabel lingkungan
 
 | Variabel | Default | Fungsi |
 | --- | --- | --- |
 | `PORT` | `4000` | Port CMS |
 | `CMS_PASSWORD` | (acak, lihat `data/admin-password.txt`) | Password admin |
+| `BASE_PATH` | (kosong) | Sub-path kalau CMS dilayani di belakang reverse proxy, misalnya `/minigame-cms` |
 | `GAME_URL` | `http://localhost:3000` | Alamat publik game. Dipakai untuk membuat link billboard, tombol "Buka game", dan pratinjau gambar bawaan. **Wajib diisi dengan domain asli saat deploy.** |
 
 Di sisi game, set `CMS_URL` ke alamat CMS (default `http://localhost:4000`). Kosongkan (`CMS_URL=`) untuk mematikan CMS.
