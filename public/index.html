@@ -382,7 +382,6 @@ function renderLook() {
       <label>Judul game<input data-k="texts.title" value="${esc(cfg.texts.title)}" maxlength="60"></label>
       <label>Subjudul lobi<input data-k="texts.lobbySubtitle" value="${esc(cfg.texts.lobbySubtitle)}" maxlength="120"></label>
       <label>Pesan di HP setelah main<input data-k="texts.thanks" value="${esc(cfg.texts.thanks)}" maxlength="80"></label>
-      <label>Nama lawan Bot <span class="hint">Muncul saat pemain main sendirian.</span><input data-k="texts.botName" value="${esc(cfg.texts.botName)}" maxlength="14"></label>
     </div>
     <div><h2>Gambar</h2><p class="hint">Kosongkan untuk memakai gambar bawaan game.</p></div>
     <div class="grid">${LOOK.map(([k, title, hint, wide]) => `
@@ -425,7 +424,6 @@ const RULES = [
   ['roundSeconds', 'Durasi ronde (detik)', 10, 600, 1],
   ['resultsSeconds', 'Layar hasil (detik)', 3, 120, 1],
   ['autoStartDelay', 'Mulai otomatis setelah (detik)', 0, 30, 1, 'Setelah kedua pemain terhubung.'],
-  ['soloWaitSeconds', 'Lawan Bot jika sendirian setelah (detik)', 0, 300, 1, '0 = tidak pernah, tunggu pemain kedua.'],
   ['stunSeconds', 'Pusing kena bom (detik)', 0, 10, 0.1],
   ['catcherSpeed', 'Kecepatan keranjang (px/detik)', 200, 4000, 10],
   ['spawnStart', 'Jeda item di awal (detik)', 0.1, 5, 0.05, 'Makin kecil, makin banyak item.'],

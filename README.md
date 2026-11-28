@@ -54,7 +54,6 @@ Tema (aset, teks, suara, aturan)  ──<  Link billboard (per perusahaan)  ─�
 - HP pemain dan billboard hanya perlu menjangkau server game, bukan CMS. Saat deploy, CMS cukup bisa dijangkau oleh server game (misalnya di server yang sama), sedangkan halaman adminnya boleh dibuka hanya untuk Anda.
 - **Riwayat** menyimpan 50 versi terakhir per tema. "Kembalikan" membuat versi baru dari versi lama.
 - **File**: unggahan dipakai bersama oleh semua tema dan disimpan di database dengan nama berdasarkan isi file. File yang masih dipakai tema mana pun tidak bisa dihapus.
-- **Aturan → Lawan Bot jika sendirian setelah**: lama menunggu pemain kedua sebelum pemain tunggal otomatis melawan Bot (0 = tidak pernah). Nama Bot diatur di tab Tampilan & teks.
 
 ## Item
 

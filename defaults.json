@@ -2,14 +2,12 @@
   "texts": {
     "title": "Tangkap Segarnya!",
     "lobbySubtitle": "Pindai QR dengan HP kamu untuk ikut main",
-    "thanks": "Terima kasih sudah main!",
-    "botName": "Bot"
+    "thanks": "Terima kasih sudah main!"
   },
   "rules": {
     "roundSeconds": 60,
     "resultsSeconds": 12,
     "autoStartDelay": 3,
-    "soloWaitSeconds": 10,
     "stunSeconds": 1.2,
     "catcherSpeed": 1150,
     "spawnStart": 0.6,

@@ -104,7 +104,7 @@ const MIMES = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', '
 const ASSET_RE = /^[a-f0-9]{32}\.(png|jpg|webp|gif|svg|mp3|ogg|wav|m4a)$/;
 const SPRITES = ['', 'water', 'flavor', 'orange', 'straw', 'apple', 'grape', 'bomb'];
 const RULES = { // [min, max]
-  roundSeconds: [10, 600], resultsSeconds: [3, 120], autoStartDelay: [0, 30], soloWaitSeconds: [0, 300], stunSeconds: [0, 10], catcherSpeed: [200, 4000],
+  roundSeconds: [10, 600], resultsSeconds: [3, 120], autoStartDelay: [0, 30], stunSeconds: [0, 10], catcherSpeed: [200, 4000],
   spawnStart: [0.1, 5], spawnEnd: [0.1, 5], fallStart: [50, 3000], fallEnd: [50, 3000],
 };
 const str = (v, max, def = '') => (typeof v === 'string' ? v.trim().slice(0, max) : def);
@@ -121,7 +121,6 @@ function cleanConfig(c) {
       title: str(t.title, 60) || DEFAULTS.texts.title,
       lobbySubtitle: str(t.lobbySubtitle, 120),
       thanks: str(t.thanks, 80) || DEFAULTS.texts.thanks,
-      botName: str(t.botName, 14) || DEFAULTS.texts.botName,
     },
     rules: {},
     items: [],
