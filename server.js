@@ -120,7 +120,7 @@ function cleanConfig(c) {
     },
     rules: {},
     items: [],
-    assets: { background: assetUrl(a.background), phoneBackground: assetUrl(a.phoneBackground), catcher1: assetUrl(a.catcher1), catcher2: assetUrl(a.catcher2) },
+    assets: { background: assetUrl(a.background), backgroundPortrait: assetUrl(a.backgroundPortrait), phoneBackground: assetUrl(a.phoneBackground), catcher1: assetUrl(a.catcher1), catcher2: assetUrl(a.catcher2) },
     sounds: { normal: assetUrl(s.normal), bonus: assetUrl(s.bonus), bomb: assetUrl(s.bomb), music: assetUrl(s.music) },
   };
   for (const [k, [min, max]] of Object.entries(RULES)) out.rules[k] = num(r[k], min, max, DEFAULTS.rules[k]);
