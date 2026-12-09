@@ -531,17 +531,17 @@ const TB_TEXTS = [
   ['thanks', 'Pesan di HP setelah main', 80, ''],
   ['rewardText', 'Teks hadiah', 120, 'Pita 🎁 di menu. Kosong = tidak tampil.'],
 ];
+// key "cpu" is kept for older saved configs; it now means playing alone (there is no CPU opponent any more)
 const TB_MODES = [
-  ['twoPlayer', '2 Pemain', 'Dua HP, satu arena.'],
-  ['cpu', 'Lawan CPU', 'Satu HP melawan pedang hijau (Santai/Sedang/Jago).'],
-  ['online', 'Online', 'Lawan layar lain lewat internet. Memakai server PeerJS publik; sebaiknya dimatikan untuk billboard.'],
+  ['cpu', 'Main sendiri', 'Satu HP, langsung main.'],
+  ['twoPlayer', 'Main berdua', 'Dua HP, satu arena. Teman scan QR di layar besar.'],
 ];
 function renderTebasTexts() {
   const root = $('tab-tTexts');
   root.innerHTML = `<div><h2>Teks</h2><p class="hint">Muncul di layar besar dan HP pemain. Buahnya hanya jeruk nipis, persik, dan leci (AQUA Fruity Fresho). Gambarnya bisa diganti di tab Gambar & suara.</p></div>
     <div class="grid">${TB_TEXTS.map(([k, l, max, hint]) => `<label>${l}${hint ? ` <span class="hint">${hint}</span>` : ''}<input data-k="texts.${k}" value="${esc(cfg.texts[k])}" maxlength="${max}"></label>`).join('')}</div>
     <div class="grid"><label>Gaya tampilan <span class="hint">Lingkungan 3D dan bentuk buah bawaan. Gambar/latar unggahan tetap diutamakan.</span><select data-k="style"><option value="plaza"${cfg.style !== 'fresho' ? ' selected' : ''}>Taman jus (jeruk, apel, stroberi, anggur, semangka)</option><option value="fresho"${cfg.style === 'fresho' ? ' selected' : ''}>Tunnel Neon AQUA Fruity Fresho (leci, persik, jeruk nipis)</option></select></label></div>
-    <div><h2>Mode di menu</h2><p class="hint">Pemain 1 memilih mode dari HP. Minimal satu mode aktif.</p></div>
+    <div><h2>Mode di menu</h2><p class="hint">Pemain 1 memilih di HP. Kalau hanya satu yang aktif, HP langsung masuk ke mode itu tanpa pilihan. Minimal satu aktif.</p></div>
     <div class="grid">${TB_MODES.map(([k, l, hint]) => `<label style="display:flex;gap:10px;align-items:flex-start;color:var(--ink);font-size:15px"><input type="checkbox" data-k="modes.${k}" ${cfg.modes[k] ? 'checked' : ''} style="width:20px;height:20px;padding:0;margin-top:2px;flex:none;accent-color:var(--acc)"><span><b>${l}</b><br><span class="hint">${hint}</span></span></label>`).join('')}</div>`;
   bindInputs(root);
 }

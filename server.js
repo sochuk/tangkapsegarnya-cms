@@ -132,7 +132,8 @@ function cleanTebas(c) {
   out.rules.leaderboard = out.rules.leaderboard ? 1 : 0;
   for (const k of Object.keys(D.modes)) out.modes[k] = md[k] === undefined ? D.modes[k] : (md[k] && md[k] !== '0' ? 1 : 0);
   const errors = [];
-  if (!out.modes.twoPlayer && !out.modes.cpu && !out.modes.online) errors.push('Minimal satu mode harus aktif.');
+  out.modes.online = 0; // online play is not offered on billboards any more
+  if (!out.modes.twoPlayer && !out.modes.cpu) errors.push('Aktifkan minimal satu: main sendiri atau main berdua.');
   if (out.rules.chanceBotol + out.rules.chanceRasa + out.rules.chanceLandak > 90) errors.push('Total peluang botol, Botol Rasa, dan landak maksimal 90% (sisanya buah).');
   return { config: out, errors };
 }
@@ -269,7 +270,7 @@ async function api(req, res, url) {
     // ?game=<game>: that game's theme for this link (billboard menu with several games); default = the link's own theme
     const games = (await linkGames(l)), want = url.searchParams.get('game'), pick = games.find((g) => g.game === want) || games[0];
     if (want && !games.some((g) => g.game === want)) return json(res, 404, { error: 'Game ini tidak ada di link ini.', state: 'missing' }, PUBLIC);
-    return json(res, 200, { ...themeConfig(pick.themeId), link: { label: l.label }, games: games.map((g) => g.game) }, PUBLIC);
+    return json(res, 200, { ...(await themeConfig(pick.themeId)), link: { label: l.label }, games: games.map((g) => g.game) }, PUBLIC);
   }
   // billboard menu: the games of a link with what the menu shows for each
   if ((mm = p.match(/^\/api\/links\/([A-Za-z0-9_-]{8,40})\/hub$/)) && m === 'GET') {
