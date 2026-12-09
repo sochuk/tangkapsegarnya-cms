@@ -190,7 +190,7 @@ const TEMPLATES = {
     assets: { ...DEFAULTS.assets, background: FRESHO.bgL, backgroundPortrait: FRESHO.bgP, phoneBackground: FRESHO.bgP } }) },
   tebas: { fresho: () => ({ ...DEFAULTS_TEBAS, style: 'fresho',
     texts: { ...DEFAULTS_TEBAS.texts, title1: 'Fresho', title2: 'Slash!', tagline: 'Mainkan kesegaran buah di dalam tunnel! Tebas leci, persik & jeruk nipis pakai HP kamu.', scanTitle: 'Scan & jadi pedang', hint: 'Tebas buahnya · hindari landak laut', rewardText: REWARD },
-    assets: { ...DEFAULTS_TEBAS.assets, background: FRESHO.bgL } }) },
+    assets: { ...DEFAULTS_TEBAS.assets, background: FRESHO.bgL, jeruk: FRESHO.lime, apel: FRESHO.peach, stroberi: FRESHO.lychee, botol: FRESHO.bottleLM, rasa: FRESHO.bottleLP } }) },
 };
 
 function cleanConfig(c) {
