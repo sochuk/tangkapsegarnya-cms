@@ -3,6 +3,7 @@ WORKDIR /app
 ENV NODE_ENV=production PORT=4000
 COPY package.json defaults.json defaults-tebas.json server.js ./
 COPY public ./public
+COPY seed ./seed
 # SQLite database + generated admin password live here (volume)
 RUN mkdir -p data && chown node:node data
 USER node

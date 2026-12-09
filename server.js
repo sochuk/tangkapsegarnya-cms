@@ -160,19 +160,37 @@ const GAMES = {
 const gameOf = (g) => (GAMES[g] ? g : 'tangkap');
 // "Isi awal" when creating a theme: built-in defaults, or the AQUA Fruity Fresho look of the proposal
 const REWARD = 'Menangkan merchandise eksklusif & produk AQUA Fruity Fresho!';
+// AQUA Fruity Fresho art (seed/fresho, exported from the game's sprites.js): added to the File library on
+// start so it shows in the CMS and can be picked or replaced like any upload. The id is the content hash.
+const FRESHO_FILES = {
+  bgL: ['fresho-latar-landscape.svg', 'Fresho · Latar layar landscape'], bgP: ['fresho-latar-portrait.svg', 'Fresho · Latar layar portrait'],
+  lychee: ['fresho-leci.svg', 'Fresho · Leci'], peach: ['fresho-persik.svg', 'Fresho · Persik'], lime: ['fresho-jeruk-nipis.svg', 'Fresho · Jeruk nipis'],
+  bottleLM: ['fresho-botol-lime-mint.svg', 'Fresho · Botol Lime Mint'], bottleLP: ['fresho-botol-lychee-peach.svg', 'Fresho · Botol Lychee Peach'],
+};
+const FRESHO = {};
+for (const [k, [file, name]] of Object.entries(FRESHO_FILES)) {
+  try {
+    const data = fs.readFileSync(path.join(__dirname, 'seed', 'fresho', file));
+    const id = crypto.createHash('sha256').update(data).digest('hex').slice(0, 32) + '.svg';
+    q.addAsset.run(id, name, 'image/svg+xml', data.length, data, now());
+    FRESHO[k] = '/uploads/' + id;
+  } catch (e) { FRESHO[k] = ''; console.warn('seed', file, e.message); }
+}
 const TEMPLATES = {
   tangkap: { fresho: () => ({ ...DEFAULTS, style: 'tunnel',
     texts: { ...DEFAULTS.texts, title: 'Catch-A-Fruit', lobbySubtitle: 'Tangkap buah sebanyak mungkin! Scan QR dengan HP kamu', botName: 'Fresho Bot', rewardText: REWARD },
     items: [
-      { id: 'limemint', name: 'Botol Lime Mint', sprite: 'bottleLM', image: '', type: 'normal', group: 'Botol', points: 10, weight: 30, size: 130, color: '#5fdc94' },
-      { id: 'lychee', name: 'Leci', sprite: 'lychee', image: '', type: 'normal', group: 'Buah', points: 5, weight: 14, size: 110, color: '#ff8fa6' },
-      { id: 'peach', name: 'Persik', sprite: 'peach', image: '', type: 'normal', group: 'Buah', points: 5, weight: 14, size: 110, color: '#ffb07a' },
-      { id: 'lime', name: 'Jeruk nipis', sprite: 'lime', image: '', type: 'normal', group: 'Buah', points: 5, weight: 14, size: 110, color: '#a6e25a' },
-      { id: 'lycheepeach', name: 'Botol Lychee Peach', sprite: 'bottleLP', image: '', type: 'bonus', group: 'Botol Rasa', points: 20, weight: 8, size: 130, color: '#ff5a8a' },
+      { id: 'limemint', name: 'Botol Lime Mint', sprite: 'bottleLM', image: FRESHO.bottleLM, type: 'normal', group: 'Botol', points: 10, weight: 30, size: 130, color: '#5fdc94' },
+      { id: 'lychee', name: 'Leci', sprite: 'lychee', image: FRESHO.lychee, type: 'normal', group: 'Buah', points: 5, weight: 14, size: 110, color: '#ff8fa6' },
+      { id: 'peach', name: 'Persik', sprite: 'peach', image: FRESHO.peach, type: 'normal', group: 'Buah', points: 5, weight: 14, size: 110, color: '#ffb07a' },
+      { id: 'lime', name: 'Jeruk nipis', sprite: 'lime', image: FRESHO.lime, type: 'normal', group: 'Buah', points: 5, weight: 14, size: 110, color: '#a6e25a' },
+      { id: 'lycheepeach', name: 'Botol Lychee Peach', sprite: 'bottleLP', image: FRESHO.bottleLP, type: 'bonus', group: 'Botol Rasa', points: 20, weight: 8, size: 130, color: '#ff5a8a' },
       { id: 'bomb', name: 'Bom', sprite: 'bomb', image: '', type: 'bomb', group: 'Bom', points: -15, weight: 18, size: 120, color: '#2b2f3a' },
-    ] }) },
+    ],
+    assets: { ...DEFAULTS.assets, background: FRESHO.bgL, backgroundPortrait: FRESHO.bgP, phoneBackground: FRESHO.bgP } }) },
   tebas: { fresho: () => ({ ...DEFAULTS_TEBAS, style: 'fresho',
-    texts: { ...DEFAULTS_TEBAS.texts, title1: 'Fresho', title2: 'Slash!', tagline: 'Mainkan kesegaran buah di dalam tunnel! Tebas leci, persik & jeruk nipis pakai HP kamu.', scanTitle: 'Scan & jadi pedang', hint: 'Tebas buahnya · hindari landak laut', rewardText: REWARD } }) },
+    texts: { ...DEFAULTS_TEBAS.texts, title1: 'Fresho', title2: 'Slash!', tagline: 'Mainkan kesegaran buah di dalam tunnel! Tebas leci, persik & jeruk nipis pakai HP kamu.', scanTitle: 'Scan & jadi pedang', hint: 'Tebas buahnya · hindari landak laut', rewardText: REWARD },
+    assets: { ...DEFAULTS_TEBAS.assets, background: FRESHO.bgL } }) },
 };
 
 function cleanConfig(c) {

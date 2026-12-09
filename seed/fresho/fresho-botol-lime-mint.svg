@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="200" height="200"><defs><radialGradient id="g0" cx="35%" cy="28%" r="80%"><stop offset="0" stop-color="#ffffff"/><stop offset=".55" stop-color="#e9f3ff"/><stop offset="1" stop-color="#e9f3ff"/></radialGradient><radialGradient id="g1" cx="35%" cy="28%" r="80%"><stop offset="0" stop-color="#e2fff0"/><stop offset=".55" stop-color="#3fd27f"/><stop offset="1" stop-color="#3fd27f"/></radialGradient></defs>
+      <rect x="39" y="3" width="22" height="11" rx="3" fill="url(#g0)" stroke="#7aa6d8" stroke-width="1.5"/>
+      <line x1="42" y1="5" x2="42" y2="12" stroke="#b7cde8" stroke-width="1"/><line x1="46" y1="5" x2="46" y2="12" stroke="#b7cde8" stroke-width="1"/><line x1="50" y1="5" x2="50" y2="12" stroke="#b7cde8" stroke-width="1"/><line x1="54" y1="5" x2="54" y2="12" stroke="#b7cde8" stroke-width="1"/><line x1="58" y1="5" x2="58" y2="12" stroke="#b7cde8" stroke-width="1"/>
+      <path d="M41 14 H59 V22 Q70 28 70 40 V86 Q70 95 61 95 H39 Q30 95 30 86 V40 Q30 28 41 22Z" fill="#dff4ff" opacity=".55" stroke="#ffffff" stroke-width="2"/>
+      <path d="M32 44 H68 V86 Q68 93 61 93 H39 Q32 93 32 86Z" fill="url(#g1)" opacity=".92"/>
+      <path d="M31 50 H69 V76 H31Z" fill="#ffffff" stroke="#cfe0f5" stroke-width="1"/>
+      <text x="50" y="57" text-anchor="middle" font-size="5.5" font-weight="900" fill="#0a4fb3" font-family="Arial,sans-serif">AQUA</text>
+      <text x="50" y="63" text-anchor="middle" font-size="5" font-weight="900" font-style="italic" fill="#0e8a45" font-family="Arial,sans-serif">Fruity Fresho</text>
+      <text x="50" y="69" text-anchor="middle" font-size="4.6" font-weight="800" fill="#0e8a45" font-family="Arial,sans-serif">LIME</text>
+      <text x="50" y="74" text-anchor="middle" font-size="4.6" font-weight="800" fill="#0e8a45" font-family="Arial,sans-serif">MINT</text>
+      <rect x="35" y="27" width="4" height="60" rx="2" fill="#fff" opacity=".6"/></svg>
