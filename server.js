@@ -172,7 +172,7 @@ const TEMPLATES = {
       { id: 'bomb', name: 'Bom', sprite: 'bomb', image: '', type: 'bomb', group: 'Bom', points: -15, weight: 18, size: 120, color: '#2b2f3a' },
     ] }) },
   tebas: { fresho: () => ({ ...DEFAULTS_TEBAS, style: 'fresho',
-    texts: { ...DEFAULTS_TEBAS.texts, title1: 'Fresho', title2: 'Slash!', tagline: 'Mainkan kesegaran buah di dalam tunnel! Tebas leci, persik, jeruk nipis & mint pakai HP kamu.', scanTitle: 'Scan & jadi pedang', hint: 'Tebas buahnya · hindari landak laut', rewardText: REWARD } }) },
+    texts: { ...DEFAULTS_TEBAS.texts, title1: 'Fresho', title2: 'Slash!', tagline: 'Mainkan kesegaran buah di dalam tunnel! Tebas leci, persik & jeruk nipis pakai HP kamu.', scanTitle: 'Scan & jadi pedang', hint: 'Tebas buahnya · hindari landak laut', rewardText: REWARD } }) },
 };
 
 function cleanConfig(c) {

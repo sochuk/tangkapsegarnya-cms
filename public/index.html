@@ -289,8 +289,9 @@ function loadSprites() {
   s.onload = () => { SPR = window.SPR; render(); }; s.onerror = () => {};
   document.head.appendChild(s);
 }
-const SPRITES = { water: 'Botol air', flavor: 'Botol rasa buah', orange: 'Jeruk', straw: 'Stroberi', apple: 'Apel', grape: 'Anggur', bomb: 'Bom',
-  lychee: 'Leci', peach: 'Persik', lime: 'Jeruk nipis', mint: 'Daun mint', bottleLM: 'Botol Lime Mint', bottleLP: 'Botol Lychee Peach' };
+// only lime, lychee and peach (AQUA Fruity Fresho); older ids still load and are drawn as these
+const OLD_SPRITE = { orange: 'lime', apple: 'peach', straw: 'lychee', grape: 'lychee', mint: 'lime', water: 'bottleLM', flavor: 'bottleLP' };
+const SPRITES = { lychee: 'Leci (lychee)', peach: 'Persik (peach)', lime: 'Jeruk nipis (lime)', bottleLM: 'Botol Lime Mint', bottleLP: 'Botol Lychee Peach', bomb: 'Bom' };
 function builtinSrc(kind, it) {
   if (!SPR) return '';
   try {
@@ -370,7 +371,7 @@ function renderItems() {
           <label>Peluang muncul <span class="chance" data-chance="${i}">${((+it.weight || 0) / total * 100).toFixed(1)}%</span><input type="number" data-k="items.${i}.weight" value="${esc(it.weight)}" min="0" max="1000" step="1"></label>
           <label>Ukuran (px)<input type="number" data-k="items.${i}.size" value="${esc(it.size)}" min="40" max="300" step="5"></label>
           <label>Warna percikan<input type="color" data-k="items.${i}.color" value="${esc(it.color)}"></label>
-          <label title="Dipakai jika tidak ada gambar unggahan">Gambar bawaan<select data-k="items.${i}.sprite"><option value="">— tidak ada —</option>${Object.entries(SPRITES).map(([v, l]) => `<option value="${v}"${it.sprite === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
+          <label title="Dipakai jika tidak ada gambar unggahan">Gambar bawaan<select data-k="items.${i}.sprite"><option value="">— tidak ada —</option>${Object.entries(SPRITES).map(([v, l]) => `<option value="${v}"${(OLD_SPRITE[it.sprite] || it.sprite) === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
         </div>
         <div class="side">
           <span class="badge ${esc(it.type)}">${TYPE_LABEL[it.type] || ''}</span>
@@ -503,9 +504,9 @@ const TB_MODES = [
 ];
 function renderTebasTexts() {
   const root = $('tab-tTexts');
-  root.innerHTML = `<div><h2>Teks</h2><p class="hint">Muncul di layar besar dan HP pemain. Buah, botol, dan landak di game ini digambar 3D dari kode, jadi tidak ada gambar yang diunggah.</p></div>
+  root.innerHTML = `<div><h2>Teks</h2><p class="hint">Muncul di layar besar dan HP pemain. Buahnya hanya jeruk nipis, persik, dan leci (AQUA Fruity Fresho). Gambarnya bisa diganti di tab Gambar & suara.</p></div>
     <div class="grid">${TB_TEXTS.map(([k, l, max, hint]) => `<label>${l}${hint ? ` <span class="hint">${hint}</span>` : ''}<input data-k="texts.${k}" value="${esc(cfg.texts[k])}" maxlength="${max}"></label>`).join('')}</div>
-    <div class="grid"><label>Gaya tampilan <span class="hint">Lingkungan 3D dan bentuk buah bawaan. Gambar/latar unggahan tetap diutamakan.</span><select data-k="style"><option value="plaza"${cfg.style !== 'fresho' ? ' selected' : ''}>Taman jus (jeruk, apel, stroberi, anggur, semangka)</option><option value="fresho"${cfg.style === 'fresho' ? ' selected' : ''}>Tunnel Neon AQUA Fruity Fresho (leci, persik, jeruk nipis, mint)</option></select></label></div>
+    <div class="grid"><label>Gaya tampilan <span class="hint">Lingkungan 3D dan bentuk buah bawaan. Gambar/latar unggahan tetap diutamakan.</span><select data-k="style"><option value="plaza"${cfg.style !== 'fresho' ? ' selected' : ''}>Taman jus (jeruk, apel, stroberi, anggur, semangka)</option><option value="fresho"${cfg.style === 'fresho' ? ' selected' : ''}>Tunnel Neon AQUA Fruity Fresho (leci, persik, jeruk nipis)</option></select></label></div>
     <div><h2>Mode di menu</h2><p class="hint">Pemain 1 memilih mode dari HP. Minimal satu mode aktif.</p></div>
     <div class="grid">${TB_MODES.map(([k, l, hint]) => `<label style="display:flex;gap:10px;align-items:flex-start;color:var(--ink);font-size:15px"><input type="checkbox" data-k="modes.${k}" ${cfg.modes[k] ? 'checked' : ''} style="width:20px;height:20px;padding:0;margin-top:2px;flex:none;accent-color:var(--acc)"><span><b>${l}</b><br><span class="hint">${hint}</span></span></label>`).join('')}</div>`;
   bindInputs(root);
@@ -534,7 +535,7 @@ function renderTebasRules() {
 
 // Tebas: uploaded images per object + background/logo, and sounds (empty = built-in 3D look / beeps)
 const TB_KINDS = { // [label in "taman jus" style, label in Fresho style]
-  jeruk: ['Jeruk', 'Jeruk nipis'], apel: ['Apel', 'Persik'], stroberi: ['Stroberi', 'Leci'], anggur: ['Anggur', 'Daun mint'], semangka: ['Semangka', 'Persik besar'],
+  jeruk: ['Jeruk nipis (lime)', 'Jeruk nipis (lime)'], apel: ['Persik (peach)', 'Persik (peach)'], stroberi: ['Leci (lychee)', 'Leci (lychee)'], anggur: ['', ''], semangka: ['', ''],
   botol: ['Gelembung botol', 'Gelembung botol Lime Mint'], rasa: ['Botol Rasa (dapat skill)', 'Botol Lychee Peach (dapat skill)'], landak: ['Landak laut', 'Landak laut'],
 };
 const TB_SOUNDS = [
@@ -549,7 +550,7 @@ function renderTebasAssets() {
   root.innerHTML = `<div><h2>Latar & logo</h2><p class="hint">Latar 1920×1080 menggantikan lingkungan 3D (air mancur tetap ada). Kosong = pakai gaya tampilan.</p></div>
     <div class="grid">${slot('background', 'Latar layar besar', '', 'img')}${slot('logo', 'Logo brand', 'PNG transparan, pojok kanan atas menu.', 'img')}</div>
     <div><h2>Buah & benda</h2><p class="hint">PNG transparan, persegi (mis. 512×512). Saat ditebas, gambar terbelah dua kiri–kanan. Kosong = model 3D bawaan. Poin diatur di tab Aturan.</p></div>
-    <div class="grid">${Object.entries(TB_KINDS).map(([k, l]) => slot(k, l[fr], '', 'img')).join('')}</div>
+    <div class="grid">${Object.entries(TB_KINDS).filter(([, l]) => l[fr]).map(([k, l]) => slot(k, l[fr], '', 'img')).join('')}</div>
     <div><h2>Suara</h2><p class="hint">MP3, OGG, WAV, atau M4A, maks 8 MB. Efek suara sebaiknya di bawah 1 detik.</p></div>
     <div class="grid">${TB_SOUNDS.map(([k, l, h]) => slot(k, l, h, 'snd')).join('')}</div>`;
   root.querySelectorAll('.slot [data-act]').forEach(b => b.onclick = async () => {

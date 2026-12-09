@@ -6,7 +6,7 @@
     "botName": "Bot",
     "rewardText": ""
   },
-  "style": "sky",
+  "style": "tunnel",
   "rules": {
     "roundSeconds": 60,
     "resultsSeconds": 12,
@@ -21,76 +21,64 @@
   },
   "items": [
     {
-      "id": "water",
-      "name": "Botol air",
-      "sprite": "water",
+      "id": "limemint",
+      "name": "Botol Lime Mint",
+      "sprite": "bottleLM",
       "image": "",
       "type": "normal",
-      "group": "Air",
+      "group": "Botol",
       "points": 10,
-      "weight": 34,
+      "weight": 30,
       "size": 130,
-      "color": "#4fc3f7"
+      "color": "#5fdc94"
     },
     {
-      "id": "orange",
-      "name": "Jeruk",
-      "sprite": "orange",
+      "id": "lychee",
+      "name": "Leci",
+      "sprite": "lychee",
       "image": "",
       "type": "normal",
       "group": "Buah",
       "points": 5,
-      "weight": 10,
+      "weight": 14,
       "size": 110,
-      "color": "#ffb347"
+      "color": "#ff8fa6"
     },
     {
-      "id": "straw",
-      "name": "Stroberi",
-      "sprite": "straw",
+      "id": "peach",
+      "name": "Persik",
+      "sprite": "peach",
       "image": "",
       "type": "normal",
       "group": "Buah",
       "points": 5,
-      "weight": 10,
+      "weight": 14,
       "size": 110,
-      "color": "#ffb347"
+      "color": "#ffb07a"
     },
     {
-      "id": "apple",
-      "name": "Apel",
-      "sprite": "apple",
+      "id": "lime",
+      "name": "Jeruk nipis",
+      "sprite": "lime",
       "image": "",
       "type": "normal",
       "group": "Buah",
       "points": 5,
-      "weight": 10,
+      "weight": 14,
       "size": 110,
-      "color": "#ffb347"
+      "color": "#a6e25a"
     },
     {
-      "id": "grape",
-      "name": "Anggur",
-      "sprite": "grape",
-      "image": "",
-      "type": "normal",
-      "group": "Buah",
-      "points": 5,
-      "weight": 10,
-      "size": 110,
-      "color": "#ffb347"
-    },
-    {
-      "id": "flavor",
-      "name": "Botol rasa buah",
-      "sprite": "flavor",
+      "id": "lycheepeach",
+      "name": "Botol Lychee Peach",
+      "sprite": "bottleLP",
       "image": "",
       "type": "bonus",
-      "group": "Rasa",
+      "group": "Botol Rasa",
       "points": 20,
       "weight": 8,
       "size": 130,
-      "color": "#ff3d7f"
+      "color": "#ff5a8a"
     },
     {
       "id": "bomb",
