@@ -166,6 +166,7 @@ const FRESHO_FILES = {
   bgL: ['fresho-latar-landscape.svg', 'Fresho · Latar layar landscape'], bgP: ['fresho-latar-portrait.svg', 'Fresho · Latar layar portrait'],
   lychee: ['fresho-leci.svg', 'Fresho · Leci'], peach: ['fresho-persik.svg', 'Fresho · Persik'], lime: ['fresho-jeruk-nipis.svg', 'Fresho · Jeruk nipis'],
   bottleLM: ['fresho-botol-lime-mint.svg', 'Fresho · Botol Lime Mint'], bottleLP: ['fresho-botol-lychee-peach.svg', 'Fresho · Botol Lychee Peach'],
+  urchin: ['fresho-landak-laut.svg', 'Fresho · Landak laut'],
 };
 const FRESHO = {};
 for (const [k, [file, name]] of Object.entries(FRESHO_FILES)) {
@@ -190,7 +191,7 @@ const TEMPLATES = {
     assets: { ...DEFAULTS.assets, background: FRESHO.bgL, backgroundPortrait: FRESHO.bgP, phoneBackground: FRESHO.bgP } }) },
   tebas: { fresho: () => ({ ...DEFAULTS_TEBAS, style: 'fresho',
     texts: { ...DEFAULTS_TEBAS.texts, title1: 'Fresho', title2: 'Slash!', tagline: 'Mainkan kesegaran buah di dalam tunnel! Tebas leci, persik & jeruk nipis pakai HP kamu.', scanTitle: 'Scan & jadi pedang', hint: 'Tebas buahnya · hindari landak laut', rewardText: REWARD },
-    assets: { ...DEFAULTS_TEBAS.assets, background: FRESHO.bgL, jeruk: FRESHO.lime, apel: FRESHO.peach, stroberi: FRESHO.lychee, botol: FRESHO.bottleLM, rasa: FRESHO.bottleLP } }) },
+    assets: { ...DEFAULTS_TEBAS.assets, background: FRESHO.bgL, jeruk: FRESHO.lime, apel: FRESHO.peach, stroberi: FRESHO.lychee, botol: FRESHO.bottleLM, rasa: FRESHO.bottleLP, landak: FRESHO.urchin } }) },
 };
 
 function cleanConfig(c) {

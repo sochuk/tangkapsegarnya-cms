@@ -349,7 +349,7 @@ function bindInputs(root, onChange) {
 // ---------- items ----------
 const TYPE_LABEL = { normal: 'Biasa', bonus: 'Bonus', bomb: 'Bom' };
 // AQUA Fruity Fresho files in the File library (added by the server, names "Fresho · …"): fill empty image slots with them
-const FRESHO_NAMES = { bgL: 'Fresho · Latar layar landscape', bgP: 'Fresho · Latar layar portrait', lime: 'Fresho · Jeruk nipis', peach: 'Fresho · Persik', lychee: 'Fresho · Leci', bottleLM: 'Fresho · Botol Lime Mint', bottleLP: 'Fresho · Botol Lychee Peach' };
+const FRESHO_NAMES = { bgL: 'Fresho · Latar layar landscape', bgP: 'Fresho · Latar layar portrait', lime: 'Fresho · Jeruk nipis', peach: 'Fresho · Persik', lychee: 'Fresho · Leci', bottleLM: 'Fresho · Botol Lime Mint', bottleLP: 'Fresho · Botol Lychee Peach', urchin: 'Fresho · Landak laut' };
 async function freshoFiles() {
   const list = await api('GET', '/api/assets'), out = {};
   for (const [k, n] of Object.entries(FRESHO_NAMES)) { const a = list.find(x => x.name === n); out[k] = a ? a.url : ''; }
@@ -362,7 +362,7 @@ async function fillFresho(btn) {
     const put = (box, k, v) => { if (v && !box[k]) { box[k] = v; n++; } };
     if (curGame() === 'tebas') {
       const A = cfg.assets;
-      put(A, 'background', F.bgL); put(A, 'jeruk', F.lime); put(A, 'apel', F.peach); put(A, 'stroberi', F.lychee); put(A, 'botol', F.bottleLM); put(A, 'rasa', F.bottleLP);
+      put(A, 'background', F.bgL); put(A, 'jeruk', F.lime); put(A, 'apel', F.peach); put(A, 'stroberi', F.lychee); put(A, 'botol', F.bottleLM); put(A, 'rasa', F.bottleLP); put(A, 'landak', F.urchin);
     } else {
       const A = cfg.assets; put(A, 'background', F.bgL); put(A, 'backgroundPortrait', F.bgP); put(A, 'phoneBackground', F.bgP);
       const by = { lime: F.lime, orange: F.lime, peach: F.peach, apple: F.peach, lychee: F.lychee, straw: F.lychee, grape: F.lychee, bottleLM: F.bottleLM, water: F.bottleLM, bottleLP: F.bottleLP, flavor: F.bottleLP };

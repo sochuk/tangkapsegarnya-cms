@@ -48,7 +48,7 @@ Link billboard, riwayat, dan file berlaku sama untuk semua game. Config bawaan t
 
 **Tema baru → Isi awal: AQUA Fruity Fresho** mengisi tema sesuai proposal: judul (Catch-A-Fruit / Fresho Slash), gaya Tunnel Neon, item leci, persik, jeruk nipis, botol Lime Mint dan Lychee Peach, serta teks hadiah. Semua tetap bisa diubah.
 
-Gambar Fresho (latar landscape & portrait, leci, persik, jeruk nipis, dua botol) ada di tab **File** dengan nama "Fresho · …". File ini otomatis ditambahkan saat CMS menyala (sumber: `seed/fresho/`, diekspor dari `sprites.js` di repo game), dan template Fresho langsung memakainya. Bisa diganti dengan unggahan lain kapan saja.
+Gambar Fresho (latar landscape & portrait, leci, persik, jeruk nipis, dua botol, landak laut) ada di tab **File** dengan nama "Fresho · …". File ini otomatis ditambahkan saat CMS menyala (sumber: `seed/fresho/`, diekspor dari `sprites.js` di repo game), dan template Fresho langsung memakainya. Bisa diganti dengan unggahan lain kapan saja.
 
 Pengaturan per tema yang berkaitan:
 - **Gaya tampilan** (Langit / Tunnel Neon untuk Catch-A-Fruit; Taman jus / Tunnel Neon untuk Fresho Slash).
