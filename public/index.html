@@ -126,6 +126,7 @@ dialog form{display:grid;gap:12px}
     <button data-tab="links">Link billboard</button>
     <button data-tab="files">File</button>
     <button data-tab="history">Riwayat</button>
+    <button data-tab="board">Leaderboard</button>
   </nav>
   <main>
     <section class="panel" id="tab-items"></section>
@@ -138,6 +139,7 @@ dialog form{display:grid;gap:12px}
     <section class="panel" id="tab-tAssets" hidden></section>
     <section class="panel" id="tab-files" hidden></section>
     <section class="panel" id="tab-history" hidden></section>
+    <section class="panel" id="tab-board" hidden></section>
   </main>
 </div>
 <dialog id="newdlg">
@@ -170,8 +172,8 @@ const $ = (id) => document.getElementById(id);
 const esc = (t) => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 let cfg = null, savedJSON = '', DEF = null, gameUrl = '', tab = 'items', themes = [], themeId = null, games = [];
 // each game has its own editor tabs; links, files and history work the same for every game
-const TABS = { tangkap: ['items', 'look', 'sounds', 'rules', 'links', 'files', 'history'], tebas: ['tTexts', 'tAssets', 'tRules', 'links', 'files', 'history'] };
-const ALL_TABS = ['items', 'look', 'sounds', 'rules', 'tTexts', 'tAssets', 'tRules', 'links', 'files', 'history'];
+const TABS = { tangkap: ['items', 'look', 'sounds', 'rules', 'links', 'files', 'history', 'board'], tebas: ['tTexts', 'tAssets', 'tRules', 'links', 'files', 'history', 'board'] };
+const ALL_TABS = ['items', 'look', 'sounds', 'rules', 'tTexts', 'tAssets', 'tRules', 'links', 'files', 'history', 'board'];
 const curGame = () => themes.find(x => x.id === themeId)?.game || 'tangkap';
 const gameName = (g) => { const x = games.find(y => y.id === g); return x ? x.name + (x.alias ? ` · ${x.alias}` : '') : g; };
 const GAME_PATH = { tangkap: '/', tebas: '/tebas/' };
@@ -333,7 +335,7 @@ function render() {
   if (!allowed.includes(tab)) tab = allowed[0];
   for (const b of $('tabs').children) { b.classList.toggle('on', b.dataset.tab === tab); b.hidden = !allowed.includes(b.dataset.tab); }
   for (const t of ALL_TABS) $('tab-' + t).hidden = t !== tab;
-  ({ items: renderItems, look: renderLook, sounds: renderSounds, rules: renderRules, tTexts: renderTebasTexts, tAssets: renderTebasAssets, tRules: renderTebasRules, links: renderLinks, files: renderFiles, history: renderHistory })[tab]();
+  ({ items: renderItems, look: renderLook, sounds: renderSounds, rules: renderRules, tTexts: renderTebasTexts, tAssets: renderTebasAssets, tRules: renderTebasRules, links: renderLinks, files: renderFiles, history: renderHistory, board: renderBoard })[tab]();
 }
 // inputs carry data-k="path.to.field"; writes go straight into cfg
 function bindInputs(root, onChange) {
@@ -675,6 +677,56 @@ async function renderHistory() {
     if (!confirm(`Kembalikan config ke versi #${b.dataset.v} dan langsung terapkan ke game?`)) return;
     try { setConfig(await api('POST', `/api/themes/${themeId}/versions/${b.dataset.v}/restore`)); toast(`Versi #${b.dataset.v} dikembalikan.`); renderHistory(); } catch (err) { toast(err.message, true); }
   });
+}
+
+// ---------- leaderboard history (PostgreSQL): every round's scores per billboard link, game and day ----------
+const LB = { link: null, game: null, from: '', to: '' };
+async function renderBoard() {
+  const root = $('tab-board');
+  if (LB.theme !== themeId) { LB.theme = themeId; LB.link = null; LB.game = null; } // another theme: its own link and game
+  if (LB.game === null) LB.game = curGame();
+  root.innerHTML = '<p class="hint">Memuat…</p>';
+  const qs = new URLSearchParams({ game: LB.game, link: LB.link ?? '', from: LB.from, to: LB.to });
+  let d;
+  try {
+    // default link: the first link of the open theme (the billboard people play on)
+    if (LB.link === null) { const own = await api('GET', `/api/themes/${themeId}/links`); LB.link = own[0]?.token || ''; qs.set('link', LB.link); }
+    d = await api('GET', '/api/leaderboard?' + qs);
+  } catch (err) { root.innerHTML = `<p class="err">${esc(err.message)}</p>`; return; }
+  LB.from = d.from; LB.to = d.to;
+  const range = d.from === d.to ? new Date(d.from + 'T00:00').toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) : `${d.from} s/d ${d.to}`;
+  const byDay = d.from === d.to;
+  const linkOpts = [`<option value="">(tanpa link · game dibuka langsung)</option>`].concat(d.links.map((l) => `<option value="${esc(l.token)}" ${l.token === d.link ? 'selected' : ''}>${esc(l.label)} · ${esc(l.token)}</option>`)).join('');
+  root.innerHTML = `<div><h2>Leaderboard</h2><p class="hint">Semua skor yang masuk dari billboard, disimpan per link, per game, per hari (WIB). Layar besar menampilkan Top 10 hari ini.</p></div>
+    <div class="row" style="display:flex;flex-wrap:wrap;gap:12px;align-items:end">
+      <label>Link billboard<select id="lbLink">${linkOpts}</select></label>
+      <label>Game<select id="lbGame">${games.map((g) => `<option value="${g.id}" ${g.id === d.game ? 'selected' : ''}>${esc(g.alias || g.name)}</option>`).join('')}</select></label>
+      <label>Dari<input type="date" id="lbFrom" value="${d.from}"></label>
+      <label>Sampai<input type="date" id="lbTo" value="${d.to}"></label>
+      <button class="sm" type="button" id="lbToday">Hari ini</button>
+      <button class="sm" type="button" id="lbCsv" ${d.rows.length ? '' : 'disabled'}>Unduh CSV</button>
+    </div>
+    <h3>${byDay ? 'Peringkat' : 'Semua skor'} · ${esc(range)} <span class="hint">(${d.rows.length} skor)</span></h3>
+    ${d.rows.length ? `<table><thead><tr><th>#</th><th>Nama</th><th>Skor</th>${byDay ? '' : '<th>Hari</th>'}<th>Jam</th></tr></thead><tbody>
+      ${d.rows.map((r, i) => `<tr${byDay && i < 10 ? ' style="font-weight:700"' : ''}><td>${byDay ? i + 1 : ''}${byDay && i < 3 ? ' ' + ['🥇', '🥈', '🥉'][i] : ''}</td><td>${esc(r.name)}</td><td>${r.score}</td>${byDay ? '' : `<td>${r.day}</td>`}<td>${new Date(r.created_at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}</td></tr>`).join('')}
+    </tbody></table>` : '<p class="hint">Belum ada skor di rentang ini.</p>'}
+    <h3>Hari bermain</h3>
+    ${d.days.length ? `<table><thead><tr><th>Hari</th><th>Jumlah skor</th><th>Skor tertinggi</th><th></th></tr></thead><tbody>
+      ${d.days.map((x) => `<tr><td>${x.day}${x.day === d.today ? ' <span class="badge">Hari ini</span>' : ''}</td><td>${x.plays}</td><td>${x.best}</td><td><button class="sm" type="button" data-day="${x.day}">Lihat</button></td></tr>`).join('')}
+    </tbody></table>` : '<p class="hint">Belum ada skor untuk link dan game ini.</p>'}`;
+  const go = () => renderBoard();
+  $('lbLink').onchange = (e) => { LB.link = e.target.value; go(); };
+  $('lbGame').onchange = (e) => { LB.game = e.target.value; go(); };
+  $('lbFrom').onchange = (e) => { LB.from = e.target.value; if (LB.to < LB.from) LB.to = LB.from; go(); };
+  $('lbTo').onchange = (e) => { LB.to = e.target.value; if (LB.from > LB.to) LB.from = LB.to; go(); };
+  $('lbToday').onclick = () => { LB.from = LB.to = d.today; go(); };
+  root.querySelectorAll('[data-day]').forEach((b) => (b.onclick = () => { LB.from = LB.to = b.dataset.day; go(); }));
+  $('lbCsv').onclick = () => {
+    const cell = (v) => `"${String(v).replace(/"/g, '""')}"`;
+    const csv = 'peringkat,nama,skor,hari,waktu\n' + d.rows.map((r, i) => [byDay ? i + 1 : '', r.name, r.score, r.day, r.created_at].map(cell).join(',')).join('\n');
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv' }));
+    a.download = `leaderboard-${d.game}-${d.link || 'tanpa-link'}-${d.from}${d.to !== d.from ? '_' + d.to : ''}.csv`; a.click(); URL.revokeObjectURL(a.href);
+  };
 }
 
 boot().catch(err => toast(err.message, true));

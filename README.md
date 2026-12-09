@@ -2,7 +2,11 @@
 
 Panel admin untuk mengatur game [Tangkap Segarnya!](../tangkapsegarnya) tanpa mengubah kode: gambar item, latar, keranjang, suara, teks, poin, peluang muncul, dan aturan ronde. Bisa memuat banyak **tema**, dan setiap tema bisa dibagikan lewat **link billboard** ke beberapa perusahaan.
 
-Tanpa dependency. Database memakai SQLite bawaan Node.js (`node:sqlite`), satu file lokal di `data/cms.db`. Isinya tema (dengan riwayat 50 versi terakhir per tema), link billboard, dan semua file yang diunggah.
+Database: **PostgreSQL** kalau variabel `DATABASE_URL` diisi (di VPS: container `minigame-db`), selain itu SQLite lokal `data/cms.db` (untuk coba-coba di laptop tanpa Postgres). Isinya tema (dengan riwayat 50 versi terakhir per tema), link billboard, semua file yang diunggah, dan **riwayat leaderboard** (setiap skor per link, game, dan hari WIB).
+
+Saat pertama kali jalan di PostgreSQL yang masih kosong, isi `data/cms.db` lama otomatis disalin ke PostgreSQL (id sama, jadi link dan alamat `/uploads/` tetap). File SQLite-nya dibiarkan sebagai cadangan.
+
+Tab **Leaderboard**: pilih link billboard, game, dan tanggal (atau rentang tanggal) untuk melihat peringkat dan semua skor, lalu **Unduh CSV**. Server game mengirim skor ke `POST /api/scores` dengan header `X-Score-Key` (sama dengan `SCORE_KEY` di CMS).
 
 Hanya Anda (pemegang password admin) yang masuk ke CMS. Perusahaan billboard tidak perlu akun; mereka cukup menerima link.
 
@@ -91,4 +95,12 @@ Setiap item punya:
 
 ## Backup
 
-Cukup salin folder `data/` (`cms.db` beserta file `-wal`/`-shm` kalau ada). Sebaiknya salin saat CMS sedang mati.
+PostgreSQL (VPS):
+
+```sh
+docker exec minigame-db pg_dump -U minigame -Fc minigame > ~/minigame/backups/minigame-$(date +%Y%m%d-%H%M).dump
+```
+
+Pulihkan dengan `pg_restore -U minigame -d minigame --clean` di container yang sama. Folder `data/` (password admin, `cms.db` lama) tetap perlu ikut dibackup.
+
+SQLite (lokal): salin folder `data/` (`cms.db` beserta file `-wal`/`-shm` kalau ada), sebaiknya saat CMS sedang mati.

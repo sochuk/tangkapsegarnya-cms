@@ -1,10 +1,10 @@
-// Tangkap Segarnya! CMS — admin UI + API. Local SQLite database (node:sqlite, Node 22.5+), no dependencies.
+// Tangkap Segarnya! CMS — admin UI + API. PostgreSQL (DATABASE_URL) or, without it, a local SQLite file (db.js).
 // Model: many themes (assets, texts, rules) → each theme has share links → each link is opened on any number of billboards.
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const { DatabaseSync } = require('node:sqlite');
+const { openDb } = require('./db');
 
 const PORT = process.env.PORT || 4000;
 // BASE_PATH: serve the CMS under a sub-path behind a reverse proxy (e.g. /minigame-cms). Requests without
@@ -30,49 +30,26 @@ if (!PASSWORD) {
 }
 
 // ---------- database ----------
-const db = new DatabaseSync(path.join(DATA, 'cms.db'));
-db.exec(`
-  PRAGMA journal_mode = WAL;
-  PRAGMA foreign_keys = ON;
-  CREATE TABLE IF NOT EXISTS themes (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, created_at TEXT NOT NULL);
-  CREATE TABLE IF NOT EXISTS config_versions (id INTEGER PRIMARY KEY AUTOINCREMENT, data TEXT NOT NULL, note TEXT, created_at TEXT NOT NULL);
-  CREATE TABLE IF NOT EXISTS links (token TEXT PRIMARY KEY, theme_id INTEGER NOT NULL REFERENCES themes(id) ON DELETE CASCADE, label TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1, expires_on TEXT, created_at TEXT NOT NULL);
-  CREATE TABLE IF NOT EXISTS assets (id TEXT PRIMARY KEY, name TEXT NOT NULL, mime TEXT NOT NULL, size INTEGER NOT NULL, data BLOB NOT NULL, created_at TEXT NOT NULL);
-  CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, expires INTEGER NOT NULL);
-`);
 const now = () => new Date().toISOString();
-// migration from the single-config version: attach existing versions to a first theme
-if (!db.prepare('PRAGMA table_info(config_versions)').all().some(c => c.name === 'theme_id')) {
-  db.exec('ALTER TABLE config_versions ADD COLUMN theme_id INTEGER REFERENCES themes(id) ON DELETE CASCADE');
-}
-db.exec('CREATE INDEX IF NOT EXISTS cv_theme ON config_versions (theme_id, id)');
-// multi-game: every theme belongs to one game (existing themes are Tangkap Segarnya!)
-// a billboard link can offer more games than its own theme's: extra = {"<game>": <themeId>}
-if (!db.prepare('PRAGMA table_info(links)').all().some(c => c.name === 'extra')) db.exec('ALTER TABLE links ADD COLUMN extra TEXT');
-if (!db.prepare('PRAGMA table_info(themes)').all().some(c => c.name === 'game')) {
-  db.exec("ALTER TABLE themes ADD COLUMN game TEXT NOT NULL DEFAULT 'tangkap'");
-}
-if (!db.prepare('SELECT 1 FROM themes LIMIT 1').get()) {
-  const id = Number(db.prepare('INSERT INTO themes (name, created_at) VALUES (?, ?)').run(DEFAULTS.texts.title, now()).lastInsertRowid);
-  db.prepare('UPDATE config_versions SET theme_id = ? WHERE theme_id IS NULL').run(id);
-  if (!db.prepare('SELECT 1 FROM config_versions WHERE theme_id = ?').get(id)) {
-    db.prepare('INSERT INTO config_versions (theme_id, data, note, created_at) VALUES (?, ?, ?, ?)').run(id, JSON.stringify(DEFAULTS), 'Config bawaan', now());
-  }
-}
-
-const q = {
+// day of a score on the billboard's clock (Indonesia, WIB)
+const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date());
+// shared secret the game server sends with scores (both containers get the same SCORE_KEY)
+const SCORE_KEY = process.env.SCORE_KEY || '';
+let db, q;
+function prepareAll() {
+q = {
   themes: db.prepare(`SELECT t.id, t.name, t.game, t.created_at, (SELECT created_at FROM config_versions WHERE theme_id = t.id ORDER BY id DESC LIMIT 1) AS updated_at,
-    (SELECT COUNT(*) FROM links WHERE theme_id = t.id) AS links FROM themes t ORDER BY t.game, t.id`),
+    (SELECT CAST(COUNT(*) AS INTEGER) FROM links WHERE theme_id = t.id) AS links FROM themes t ORDER BY t.game, t.id`),
   theme: db.prepare('SELECT id, name, game FROM themes WHERE id = ?'),
   firstTheme: db.prepare('SELECT id FROM themes WHERE game = ? ORDER BY id LIMIT 1'),
-  addTheme: db.prepare('INSERT INTO themes (name, game, created_at) VALUES (?, ?, ?)'),
+  addTheme: db.prepare('INSERT INTO themes (name, game, created_at) VALUES (?, ?, ?) RETURNING id'),
   renameTheme: db.prepare('UPDATE themes SET name = ? WHERE id = ?'),
   delTheme: db.prepare('DELETE FROM themes WHERE id = ?'),
   latest: db.prepare('SELECT id, data, created_at FROM config_versions WHERE theme_id = ? ORDER BY id DESC LIMIT 1'),
   allLatest: db.prepare('SELECT data FROM config_versions WHERE id IN (SELECT MAX(id) FROM config_versions GROUP BY theme_id)'),
   version: db.prepare('SELECT id, data FROM config_versions WHERE id = ? AND theme_id = ?'),
   versions: db.prepare('SELECT id, note, created_at FROM config_versions WHERE theme_id = ? ORDER BY id DESC LIMIT ?'),
-  addVersion: db.prepare('INSERT INTO config_versions (theme_id, data, note, created_at) VALUES (?, ?, ?, ?)'),
+  addVersion: db.prepare('INSERT INTO config_versions (theme_id, data, note, created_at) VALUES (?, ?, ?, ?) RETURNING id'),
   pruneVersions: db.prepare('DELETE FROM config_versions WHERE theme_id = ? AND id NOT IN (SELECT id FROM config_versions WHERE theme_id = ? ORDER BY id DESC LIMIT ?)'),
   links: db.prepare('SELECT token, label, active, expires_on, created_at, extra FROM links WHERE theme_id = ? ORDER BY created_at'),
   link: db.prepare('SELECT token, theme_id, label, active, expires_on, extra FROM links WHERE token = ?'),
@@ -82,31 +59,37 @@ const q = {
   delLink: db.prepare('DELETE FROM links WHERE token = ?'),
   asset: db.prepare('SELECT mime, data FROM assets WHERE id = ?'),
   assets: db.prepare('SELECT id, name, mime, size, created_at FROM assets ORDER BY created_at DESC'),
-  addAsset: db.prepare('INSERT OR IGNORE INTO assets (id, name, mime, size, data, created_at) VALUES (?, ?, ?, ?, ?, ?)'),
+  addAsset: db.prepare('INSERT INTO assets (id, name, mime, size, data, created_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING'),
   delAsset: db.prepare('DELETE FROM assets WHERE id = ?'),
   addSession: db.prepare('INSERT INTO sessions (token, expires) VALUES (?, ?)'),
   session: db.prepare('SELECT expires FROM sessions WHERE token = ?'),
   delSession: db.prepare('DELETE FROM sessions WHERE token = ?'),
   delOtherSessions: db.prepare('DELETE FROM sessions WHERE token != ?'),
   pruneSessions: db.prepare('DELETE FROM sessions WHERE expires < ?'),
+  allLinks: db.prepare('SELECT l.token, l.label, t.game FROM links l JOIN themes t ON t.id = l.theme_id ORDER BY l.label'),
+  addScore: db.prepare('INSERT INTO scores (game, link, name, score, day, created_at) VALUES (?, ?, ?, ?, ?, ?)'),
+  topScores: db.prepare('SELECT name, score, created_at FROM scores WHERE game = ? AND link = ? AND day = ? ORDER BY score DESC, id ASC LIMIT ?'),
+  scoreDays: db.prepare('SELECT day, CAST(COUNT(*) AS INTEGER) AS plays, MAX(score) AS best FROM scores WHERE game = ? AND link = ? GROUP BY day ORDER BY day DESC LIMIT 120'),
+  scoreRows: db.prepare('SELECT name, score, day, created_at FROM scores WHERE game = ? AND link = ? AND day >= ? AND day <= ? ORDER BY day DESC, score DESC, id ASC LIMIT 5000'),
 };
-function saveVersion(themeId, data, note) {
-  const id = Number(q.addVersion.run(themeId, data, note || null, now()).lastInsertRowid);
-  q.pruneVersions.run(themeId, themeId, KEEP_VERSIONS);
+}
+async function saveVersion(themeId, data, note) {
+  const id = Number((await q.addVersion.get(themeId, data, note || null, now())).id);
+  await q.pruneVersions.run(themeId, themeId, KEEP_VERSIONS);
   return id;
 }
 // games a link offers: its own theme's game first, then the extra games (theme must still exist and match)
-function linkGames(l) {
-  const own = q.theme.get(l.theme_id), out = own ? [{ game: own.game, themeId: own.id }] : [];
+async function linkGames(l) {
+  const own = await q.theme.get(l.theme_id), out = own ? [{ game: own.game, themeId: own.id }] : [];
   let extra = {}; try { extra = JSON.parse(l.extra || '{}') || {}; } catch {}
   for (const [g, id] of Object.entries(extra)) {
-    const t = q.theme.get(Number(id));
+    const t = await q.theme.get(Number(id));
     if (t && t.game === g && !out.some((x) => x.game === g)) out.push({ game: g, themeId: t.id });
   }
   return out;
 }
-function themeConfig(themeId) {
-  const row = q.latest.get(themeId), t = q.theme.get(themeId);
+async function themeConfig(themeId) {
+  const row = await q.latest.get(themeId), t = await q.theme.get(themeId);
   return row && { ...JSON.parse(row.data), game: t?.game || 'tangkap', version: row.id, updatedAt: row.created_at };
 }
 // a link is usable while active and not past its last day (inclusive, server local time)
@@ -175,14 +158,16 @@ const FRESHO_FILES = {
   music: ['fresho-musik.wav', 'Fresho · Musik latar'],
 };
 const FRESHO = {};
+async function seedFresho() {
 for (const [k, [file, name]] of Object.entries(FRESHO_FILES)) {
   try {
     const data = fs.readFileSync(path.join(__dirname, 'seed', 'fresho', file));
     const ext = path.extname(file).slice(1), mime = ext === 'wav' ? 'audio/wav' : 'image/svg+xml';
     const id = crypto.createHash('sha256').update(data).digest('hex').slice(0, 32) + '.' + ext;
-    q.addAsset.run(id, name, mime, data.length, data, now());
+    await q.addAsset.run(id, name, mime, data.length, data, now());
     FRESHO[k] = '/uploads/' + id;
   } catch (e) { FRESHO[k] = ''; console.warn('seed', file, e.message); }
+}
 }
 const TEMPLATES = {
   tangkap: { fresho: () => ({ ...DEFAULTS, style: 'tunnel',
@@ -262,11 +247,11 @@ function readBody(req, limit) {
   });
 }
 function cookies(req) { const out = {}; for (const p of (req.headers.cookie || '').split(';')) { const i = p.indexOf('='); if (i > 0) out[p.slice(0, i).trim()] = decodeURIComponent(p.slice(i + 1).trim()); } return out; }
-function authed(req) { const t = cookies(req).cms_session; if (!t) return false; const s = q.session.get(t); return !!s && s.expires > Date.now(); }
+async function authed(req) { const t = cookies(req).cms_session; if (!t) return false; const s = await q.session.get(t); return !!s && Number(s.expires) > Date.now(); }
 const fails = new Map(); // ip -> { n, until }
-function referencedAssets() {
+async function referencedAssets() {
   const set = new Set();
-  for (const { data } of q.allLatest.all()) for (const m of data.matchAll(/"\/uploads\/([^"]+)"/g)) set.add(m[1]);
+  for (const { data } of await q.allLatest.all()) for (const m of data.matchAll(/"\/uploads\/([^"]+)"/g)) set.add(m[1]);
   return set;
 }
 const PUBLIC = { 'Access-Control-Allow-Origin': '*' };
@@ -278,32 +263,57 @@ async function api(req, res, url) {
 
   // ----- public: read by the game server -----
   if ((mm = p.match(/^\/api\/links\/([A-Za-z0-9_-]{8,40})\/config$/)) && m === 'GET') {
-    const l = q.link.get(mm[1]); const st = linkState(l);
+    const l = (await q.link.get(mm[1])); const st = linkState(l);
     if (st === 'missing') return json(res, 404, { error: 'Link tidak ditemukan.', state: st }, PUBLIC);
     if (st !== 'ok') return json(res, 410, { error: st === 'expired' ? 'Masa berlaku link sudah habis.' : 'Link sedang dinonaktifkan.', state: st }, PUBLIC);
     // ?game=<game>: that game's theme for this link (billboard menu with several games); default = the link's own theme
-    const games = linkGames(l), want = url.searchParams.get('game'), pick = games.find((g) => g.game === want) || games[0];
+    const games = (await linkGames(l)), want = url.searchParams.get('game'), pick = games.find((g) => g.game === want) || games[0];
     if (want && !games.some((g) => g.game === want)) return json(res, 404, { error: 'Game ini tidak ada di link ini.', state: 'missing' }, PUBLIC);
     return json(res, 200, { ...themeConfig(pick.themeId), link: { label: l.label }, games: games.map((g) => g.game) }, PUBLIC);
   }
   // billboard menu: the games of a link with what the menu shows for each
   if ((mm = p.match(/^\/api\/links\/([A-Za-z0-9_-]{8,40})\/hub$/)) && m === 'GET') {
-    const l = q.link.get(mm[1]); const st = linkState(l);
+    const l = (await q.link.get(mm[1])); const st = linkState(l);
     if (st === 'missing') return json(res, 404, { error: 'Link tidak ditemukan.', state: st }, PUBLIC);
     if (st !== 'ok') return json(res, 410, { error: st === 'expired' ? 'Masa berlaku link sudah habis.' : 'Link sedang dinonaktifkan.', state: st }, PUBLIC);
-    const games = linkGames(l).map(({ game, themeId }) => {
-      const c = themeConfig(themeId) || {}, t = c.texts || {}, a = c.assets || {};
+    const games = await Promise.all((await linkGames(l)).map(async ({ game, themeId }) => {
+      const c = (await themeConfig(themeId)) || {}, t = c.texts || {}, a = c.assets || {};
       return { game, name: GAMES[game].name, title: game === 'tebas' ? `${t.title1 || ''} ${t.title2 || ''}`.trim() : t.title, tagline: game === 'tebas' ? t.tagline : t.lobbySubtitle,
         style: c.style, logo: a.logo || '', background: a.background || '', rewardText: t.rewardText || '' };
-    });
+    }));
     return json(res, 200, { link: { label: l.label }, games }, PUBLIC);
   }
   if (p === '/api/config' && m === 'GET') { // a game opened without a billboard link: its first theme, or its defaults
-    const game = gameOf(url.searchParams.get('game')), first = q.firstTheme.get(game);
-    return json(res, 200, first ? themeConfig(first.id) : { ...GAMES[game].defaults, game }, PUBLIC);
+    const game = gameOf(url.searchParams.get('game')), first = (await q.firstTheme.get(game));
+    return json(res, 200, first ? (await themeConfig(first.id)) : { ...GAMES[game].defaults, game }, PUBLIC);
   }
 
-  if (p === '/api/session' && m === 'GET') return json(res, 200, { loggedIn: authed(req), gameUrl: GAME_URL });
+  // ----- leaderboard: the game server reports every round's scores; history is kept per link, game and day -----
+  if (p === '/api/scores' && m === 'POST') {
+    const key = String(req.headers['x-score-key'] || '');
+    if (SCORE_KEY && (key.length !== SCORE_KEY.length || !crypto.timingSafeEqual(Buffer.from(key), Buffer.from(SCORE_KEY)))) return json(res, 403, { error: 'Kunci skor salah.' });
+    const body = await readBody(req, 512 * 1024);
+    const game = GAMES[body.game] ? body.game : null, link = typeof body.link === 'string' ? body.link.slice(0, 40) : '';
+    if (!game) return json(res, 422, { error: 'Game tidak dikenal.' });
+    if (link && !(await q.link.get(link))) return json(res, 404, { error: 'Link tidak ditemukan.' });
+    let n = 0;
+    for (const e of (Array.isArray(body.entries) ? body.entries.slice(0, 2000) : [])) {
+      const name = str(e && e.name, 14).replace(/[\u0000-\u001f<>]/g, ''), score = Math.round(Number(e && e.score));
+      if (!name || !Number.isFinite(score) || score <= 0 || score > 100000) continue;
+      // day/at: only for importing older history; normal rounds use the server clock
+      const day = SCORE_KEY && /^\d{4}-\d{2}-\d{2}$/.test(e.day) ? e.day : today();
+      const at = SCORE_KEY && Number.isFinite(e.at) ? new Date(e.at).toISOString() : now();
+      await q.addScore.run(game, link, name, score, day, at); n++;
+    }
+    return json(res, 200, { ok: true, saved: n });
+  }
+  if (p === '/api/scores/top' && m === 'GET') { // today's top 10 of a link + game (the billboard reads it after a restart)
+    const game = gameOf(url.searchParams.get('game')), link = (url.searchParams.get('link') || '').slice(0, 40);
+    const day = /^\d{4}-\d{2}-\d{2}$/.test(url.searchParams.get('day') || '') ? url.searchParams.get('day') : today();
+    return json(res, 200, { day, top: (await q.topScores.all(game, link, day, 10)).map(({ name, score }) => ({ name, score })) }, PUBLIC);
+  }
+
+  if (p === '/api/session' && m === 'GET') return json(res, 200, { loggedIn: (await authed(req)), gameUrl: GAME_URL });
   if (p === '/api/login' && m === 'POST') {
     const ip = req.socket.remoteAddress; const f = fails.get(ip);
     if (f && f.until > Date.now()) return json(res, 429, { error: 'Terlalu banyak percobaan. Coba lagi sebentar.' });
@@ -315,16 +325,16 @@ async function api(req, res, url) {
     }
     fails.delete(ip);
     const token = crypto.randomBytes(24).toString('base64url');
-    q.pruneSessions.run(Date.now()); q.addSession.run(token, Date.now() + 7 * 864e5);
+    (await q.pruneSessions.run(Date.now())); (await q.addSession.run(token, Date.now() + 7 * 864e5));
     return json(res, 200, { ok: true }, { 'Set-Cookie': `cms_session=${token}; HttpOnly; SameSite=Strict; Path=${COOKIE_PATH}; Max-Age=${7 * 86400}` });
   }
   if (p === '/api/logout' && m === 'POST') {
-    const t = cookies(req).cms_session; if (t) q.delSession.run(t);
+    const t = cookies(req).cms_session; if (t) (await q.delSession.run(t));
     return json(res, 200, { ok: true }, { 'Set-Cookie': `cms_session=; HttpOnly; SameSite=Strict; Path=${COOKIE_PATH}; Max-Age=0` });
   }
 
   // ----- admin only; JSON content type blocks simple cross-site form posts -----
-  if (!authed(req)) return json(res, 401, { error: 'Silakan masuk dulu.' });
+  if (!(await authed(req))) return json(res, 401, { error: 'Silakan masuk dulu.' });
   if (m !== 'GET' && !(req.headers['content-type'] || '').startsWith('application/json')) return json(res, 415, { error: 'Harus JSON.' });
 
   if (p === '/api/defaults' && m === 'GET') return json(res, 200, GAMES[gameOf(url.searchParams.get('game'))].defaults);
@@ -339,89 +349,98 @@ async function api(req, res, url) {
     if (next.length < 8 || next.length > 128) return json(res, 422, { error: 'Password baru minimal 8 karakter.' });
     fs.writeFileSync(path.join(DATA, 'admin-password.txt'), next + '\n', { mode: 0o600 });
     PASSWORD = next;
-    q.delOtherSessions.run(cookies(req).cms_session || '');
+    (await q.delOtherSessions.run(cookies(req).cms_session || ''));
     return json(res, 200, { ok: true });
   }
 
   // themes
-  if (p === '/api/themes' && m === 'GET') return json(res, 200, q.themes.all());
+  if (p === '/api/themes' && m === 'GET') return json(res, 200, (await q.themes.all()));
   if (p === '/api/themes' && m === 'POST') {
     const body = await readBody(req, 4096);
-    const src = body.copyFrom ? q.latest.get(Number(body.copyFrom)) : null;
+    const src = body.copyFrom ? (await q.latest.get(Number(body.copyFrom))) : null;
     if (body.copyFrom && !src) return json(res, 404, { error: 'Tema sumber tidak ditemukan.' });
-    const game = src ? q.theme.get(Number(body.copyFrom)).game : gameOf(body.game); // a copy stays in its game
+    const game = src ? (await q.theme.get(Number(body.copyFrom))).game : gameOf(body.game); // a copy stays in its game
     const name = str(body.name, 60) || 'Tema baru';
-    const id = Number(q.addTheme.run(name, game, now()).lastInsertRowid);
+    const id = Number((await q.addTheme.get(name, game, now())).id);
     const tpl = !src && TEMPLATES[game]?.[body.template];
-    saveVersion(id, src ? src.data : JSON.stringify(tpl ? tpl() : GAMES[game].defaults), src ? `Disalin dari tema #${body.copyFrom}` : tpl ? 'Template AQUA Fruity Fresho' : 'Config bawaan');
+    (await saveVersion(id, src ? src.data : JSON.stringify(tpl ? tpl() : GAMES[game].defaults), src ? `Disalin dari tema #${body.copyFrom}` : tpl ? 'Template AQUA Fruity Fresho' : 'Config bawaan'));
     return json(res, 200, { id, name, game });
   }
   if ((mm = p.match(/^\/api\/themes\/(\d+)(\/.*)?$/))) {
     const themeId = Number(mm[1]), sub = mm[2] || '';
-    const theme = q.theme.get(themeId);
+    const theme = (await q.theme.get(themeId));
     if (!theme) return json(res, 404, { error: 'Tema tidak ditemukan.' });
     if (sub === '' && m === 'PATCH') {
       const body = await readBody(req, 4096); const name = str(body.name, 60);
       if (!name) return json(res, 422, { error: 'Nama tema wajib diisi.' });
-      q.renameTheme.run(name, themeId); return json(res, 200, { id: themeId, name });
+      (await q.renameTheme.run(name, themeId)); return json(res, 200, { id: themeId, name });
     }
     if (sub === '' && m === 'DELETE') {
-      if (q.themes.all().length <= 1) return json(res, 409, { error: 'Tema terakhir tidak bisa dihapus.' });
-      q.delTheme.run(themeId); return json(res, 200, { ok: true });
+      if ((await q.themes.all()).length <= 1) return json(res, 409, { error: 'Tema terakhir tidak bisa dihapus.' });
+      (await q.delTheme.run(themeId)); return json(res, 200, { ok: true });
     }
-    if (sub === '/config' && m === 'GET') return json(res, 200, themeConfig(themeId));
+    if (sub === '/config' && m === 'GET') return json(res, 200, (await themeConfig(themeId)));
     if (sub === '/config' && m === 'PUT') {
       const body = await readBody(req, 512 * 1024);
       const { config, errors } = GAMES[gameOf(theme.game)].clean(body.config);
       if (errors.length) return json(res, 422, { error: errors.join(' '), errors });
-      saveVersion(themeId, JSON.stringify(config), str(body.note, 120));
-      return json(res, 200, themeConfig(themeId));
+      (await saveVersion(themeId, JSON.stringify(config), str(body.note, 120)));
+      return json(res, 200, (await themeConfig(themeId)));
     }
-    if (sub === '/versions' && m === 'GET') return json(res, 200, q.versions.all(themeId, KEEP_VERSIONS));
+    if (sub === '/versions' && m === 'GET') return json(res, 200, (await q.versions.all(themeId, KEEP_VERSIONS)));
     if ((mm = sub.match(/^\/versions\/(\d+)\/restore$/)) && m === 'POST') {
-      const row = q.version.get(Number(mm[1]), themeId);
+      const row = (await q.version.get(Number(mm[1]), themeId));
       if (!row) return json(res, 404, { error: 'Versi tidak ditemukan.' });
-      saveVersion(themeId, row.data, `Dikembalikan dari versi #${row.id}`);
-      return json(res, 200, themeConfig(themeId));
+      (await saveVersion(themeId, row.data, `Dikembalikan dari versi #${row.id}`));
+      return json(res, 200, (await themeConfig(themeId)));
     }
-    if (sub === '/links' && m === 'GET') return json(res, 200, q.links.all(themeId).map(l => { let extra = {}; try { extra = JSON.parse(l.extra || '{}') || {}; } catch {} return { ...l, extra, active: !!l.active, state: linkState(l) }; }));
+    if (sub === '/links' && m === 'GET') return json(res, 200, (await q.links.all(themeId)).map(l => { let extra = {}; try { extra = JSON.parse(l.extra || '{}') || {}; } catch {} return { ...l, extra, active: !!l.active, state: linkState(l) }; }));
     if (sub === '/links' && m === 'POST') {
       const body = await readBody(req, 4096);
       const label = str(body.label, 80);
       if (!label) return json(res, 422, { error: 'Isi nama perusahaan atau keterangan link.' });
       const token = crypto.randomBytes(9).toString('base64url');
-      q.addLink.run(token, themeId, label, dateOrNull(body.expiresOn), now());
+      (await q.addLink.run(token, themeId, label, dateOrNull(body.expiresOn), now()));
       return json(res, 200, { token });
     }
   }
   if ((mm = p.match(/^\/api\/links\/([A-Za-z0-9_-]{8,40})$/))) {
-    const l = q.link.get(mm[1]);
+    const l = (await q.link.get(mm[1]));
     if (!l) return json(res, 404, { error: 'Link tidak ditemukan.' });
     if (m === 'PATCH') {
       const body = await readBody(req, 4096);
       const label = body.label !== undefined ? str(body.label, 80) : l.label;
       if (!label) return json(res, 422, { error: 'Keterangan link wajib diisi.' });
-      q.updLink.run(label, body.active !== undefined ? (body.active ? 1 : 0) : l.active, body.expiresOn !== undefined ? dateOrNull(body.expiresOn) : l.expires_on, l.token);
+      (await q.updLink.run(label, body.active !== undefined ? (body.active ? 1 : 0) : l.active, body.expiresOn !== undefined ? dateOrNull(body.expiresOn) : l.expires_on, l.token));
       if (body.extra !== undefined) { // {"<game>": themeId | null}: other games this billboard link offers
-        const own = q.theme.get(l.theme_id); let extra = {}; try { extra = JSON.parse(l.extra || '{}') || {}; } catch {}
+        const own = (await q.theme.get(l.theme_id)); let extra = {}; try { extra = JSON.parse(l.extra || '{}') || {}; } catch {}
         for (const [g, id] of Object.entries(body.extra || {})) {
           if (!GAMES[g] || g === own?.game) continue;
           if (!id) { delete extra[g]; continue; }
-          const t = q.theme.get(Number(id));
+          const t = (await q.theme.get(Number(id)));
           if (!t || t.game !== g) return json(res, 422, { error: 'Tema tidak cocok dengan game.' });
           extra[g] = t.id;
         }
-        q.setExtra.run(JSON.stringify(extra), l.token);
+        (await q.setExtra.run(JSON.stringify(extra), l.token));
       }
       return json(res, 200, { ok: true });
     }
-    if (m === 'DELETE') { q.delLink.run(l.token); return json(res, 200, { ok: true }); }
+    if (m === 'DELETE') { (await q.delLink.run(l.token)); return json(res, 200, { ok: true }); }
+  }
+
+  // leaderboard history (admin): links to choose from, days played, and the ranking of a day or a date range
+  if (p === '/api/leaderboard' && m === 'GET') {
+    const game = gameOf(url.searchParams.get('game')), link = (url.searchParams.get('link') || '').slice(0, 40);
+    const D = /^\d{4}-\d{2}-\d{2}$/, from = D.test(url.searchParams.get('from') || '') ? url.searchParams.get('from') : today();
+    const to = D.test(url.searchParams.get('to') || '') ? url.searchParams.get('to') : from;
+    return json(res, 200, { game, link, from, to, today: today(), links: await q.allLinks.all(), days: await q.scoreDays.all(game, link),
+      rows: await q.scoreRows.all(game, link, from < to ? from : to, from < to ? to : from) });
   }
 
   // assets (shared by all themes)
   if (p === '/api/assets' && m === 'GET') {
-    const used = referencedAssets();
-    return json(res, 200, q.assets.all().map(a => ({ ...a, url: '/uploads/' + a.id, used: used.has(a.id) })));
+    const used = (await referencedAssets());
+    return json(res, 200, (await q.assets.all()).map(a => ({ ...a, url: '/uploads/' + a.id, used: used.has(a.id) })));
   }
   if (p === '/api/assets' && m === 'POST') {
     const body = await readBody(req, Math.ceil(MAX_UPLOAD * 1.4) + 4096);
@@ -431,12 +450,12 @@ async function api(req, res, url) {
     if (!data.length) return json(res, 400, { error: 'File kosong.' });
     if (data.length > MAX_UPLOAD) return json(res, 413, { error: 'File terlalu besar (maks 8 MB).' });
     const id = crypto.createHash('sha256').update(data).digest('hex').slice(0, 32) + '.' + ext;
-    q.addAsset.run(id, str(body.name, 120) || id, body.type.replace('x-', ''), data.length, data, now());
+    (await q.addAsset.run(id, str(body.name, 120) || id, body.type.replace('x-', ''), data.length, data, now()));
     return json(res, 200, { id, url: '/uploads/' + id });
   }
   if ((mm = p.match(/^\/api\/assets\/([a-f0-9]{32}\.[a-z0-9]+)$/)) && m === 'DELETE') {
-    if (referencedAssets().has(mm[1])) return json(res, 409, { error: 'File ini masih dipakai oleh salah satu tema.' });
-    q.delAsset.run(mm[1]);
+    if ((await referencedAssets()).has(mm[1])) return json(res, 409, { error: 'File ini masih dipakai oleh salah satu tema.' });
+    (await q.delAsset.run(mm[1]));
     return json(res, 200, { ok: true });
   }
   return json(res, 404, { error: 'Tidak ditemukan.' });
@@ -451,7 +470,7 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname.startsWith('/api/')) return await api(req, res, url);
     if (url.pathname.startsWith('/uploads/')) {
       const id = url.pathname.slice(9);
-      const row = ASSET_RE.test(id) && q.asset.get(id);
+      const row = ASSET_RE.test(id) && (await q.asset.get(id));
       if (!row) { res.writeHead(404); return res.end(); }
       res.writeHead(200, {
         'Content-Type': row.mime, 'Cache-Control': 'public, max-age=31536000, immutable', 'Access-Control-Allow-Origin': '*',
@@ -473,4 +492,16 @@ const server = http.createServer(async (req, res) => {
     if (!e.status) console.error(e);
   }
 });
-server.listen(PORT, () => console.log(`CMS Tangkap Segarnya! jalan di http://localhost:${PORT}${BASE}/  (game: ${GAME_URL})`));
+async function init() {
+  db = await openDb({ url: process.env.DATABASE_URL, dataDir: DATA });
+  prepareAll();
+  // a new database starts with one theme holding the built-in config
+  if (!(await db.prepare('SELECT 1 AS x FROM themes LIMIT 1').get())) {
+    const id = Number((await db.prepare('INSERT INTO themes (name, game, created_at) VALUES (?, ?, ?) RETURNING id').get(DEFAULTS.texts.title, 'tangkap', now())).id);
+    await db.prepare('UPDATE config_versions SET theme_id = ? WHERE theme_id IS NULL').run(id);
+    if (!(await db.prepare('SELECT 1 AS x FROM config_versions WHERE theme_id = ?').get(id))) await saveVersion(id, JSON.stringify(DEFAULTS), 'Config bawaan');
+  }
+  await seedFresho();
+  server.listen(PORT, () => console.log(`CMS Tangkap Segarnya! jalan di http://localhost:${PORT}${BASE}/  (database: ${db.kind === 'pg' ? 'PostgreSQL' : 'SQLite'}, game: ${GAME_URL})`));
+}
+init().catch((e) => { console.error('CMS gagal start:', e); process.exit(1); });

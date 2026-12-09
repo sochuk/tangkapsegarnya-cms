@@ -1,10 +1,12 @@
 FROM node:24-alpine
 WORKDIR /app
 ENV NODE_ENV=production PORT=4000
-COPY package.json defaults.json defaults-tebas.json server.js ./
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev --no-audit --no-fund && npm cache clean --force
+COPY defaults.json defaults-tebas.json server.js db.js ./
 COPY public ./public
 COPY seed ./seed
-# SQLite database + generated admin password live here (volume)
+# generated admin password (and the old SQLite cms.db, kept as a backup after the move to PostgreSQL) live here (volume)
 RUN mkdir -p data && chown node:node data
 USER node
 EXPOSE 4000
