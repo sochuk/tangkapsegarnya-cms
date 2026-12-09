@@ -63,7 +63,8 @@ main{max-width:1180px;margin:0 auto;padding:0 20px 60px}
 .slot{border:1px solid var(--line);border-radius:var(--r);padding:14px;display:grid;gap:10px;align-content:start}
 .slot audio{width:100%}
 .lib{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(170px,1fr))}
-.lib .f{border:1px solid var(--line);border-radius:10px;padding:10px;display:grid;gap:6px;font-size:12px}
+.lib .f{border:1px solid var(--line);border-radius:10px;padding:10px;display:grid;gap:6px;font-size:12px;min-width:0;align-content:start}
+.lib .f audio{width:100%;min-width:0;height:36px}
 .lib .f .thumb{width:100%;height:110px}
 .lib .name{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 table{width:100%;border-collapse:collapse}
@@ -321,7 +322,7 @@ async function upload(accept) {
   if (file.size > 8 * 1024 * 1024) { toast('File terlalu besar (maks 8 MB).', true); return null; }
   const data = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = rej; r.readAsDataURL(file); });
   toast('Mengunggah ' + file.name + '…');
-  try { const out = await api('POST', '/api/assets', { name: file.name, type: file.type, data }); toast('Terunggah: ' + file.name); return out.url; }
+  try { const out = await api('POST', '/api/assets', { name: file.name, type: file.type, data, game: curGame() }); toast('Terunggah: ' + file.name); return out.url; }
   catch (err) { toast(err.message, true); return null; }
 }
 const IMG_ACCEPT = 'image/png,image/jpeg,image/webp,image/gif,image/svg+xml';
@@ -355,7 +356,7 @@ const FRESHO_NAMES = { bgL: 'Fresho · Latar layar landscape', bgP: 'Fresho · L
   sCut: 'Fresho · Suara tebas', sPop: 'Fresho · Suara pecah botol', sHit: 'Fresho · Suara kena landak', sCombo: 'Fresho · Suara combo', sSkill: 'Fresho · Suara skill',
   sCatch: 'Fresho · Suara tangkap', sBonus: 'Fresho · Suara bonus', sBomb: 'Fresho · Suara bom', music: 'Fresho · Musik latar' };
 async function freshoFiles() {
-  const list = await api('GET', '/api/assets'), out = {};
+  const list = await api('GET', '/api/assets?game=' + curGame()), out = {};
   for (const [k, n] of Object.entries(FRESHO_NAMES)) { const a = list.find(x => x.name === n); out[k] = a ? a.url : ''; }
   return out;
 }
@@ -646,19 +647,20 @@ async function refreshThemeList() {
 async function renderFiles() {
   const root = $('tab-files');
   root.innerHTML = '<p class="hint">Memuat…</p>';
-  let list; try { list = await api('GET', '/api/assets'); } catch (err) { root.innerHTML = `<p class="err">${esc(err.message)}</p>`; return; }
+  let list; try { list = await api('GET', '/api/assets?game=' + curGame()); } catch (err) { root.innerHTML = `<p class="err">${esc(err.message)}</p>`; return; }
   const inDraft = JSON.stringify(cfg);
-  root.innerHTML = `<div><h2>File terunggah</h2><p class="hint">Semua file tersimpan di database lokal CMS. File dipakai bersama oleh semua tema. File yang masih dipakai tema mana pun (atau draf ini) tidak bisa dihapus.</p></div>
+  root.innerHTML = `<div><h2>File terunggah</h2><p class="hint">File milik game <b>${esc(gameName(curGame()))}</b>, dipakai bersama oleh semua tema game ini. File gambar Fresho yang dipakai kedua game muncul di keduanya. File yang masih dipakai tema game ini (atau draf ini) tidak bisa dihapus.</p></div>
     ${list.length ? `<div class="lib">${list.map(f => {
       const used = f.used || inDraft.includes('"' + f.url + '"');
       return `<div class="f">${f.mime.startsWith('image/') ? thumb(f.url) : `<audio controls preload="none" src="${esc(u(f.url))}"></audio>`}
         <div class="name" title="${esc(f.name)}">${esc(f.name)}</div>
         <div class="hint">${(f.size / 1024).toFixed(0)} KB · ${new Date(f.created_at).toLocaleDateString('id-ID')}</div>
-        ${used ? '<span class="badge">Dipakai</span>' : `<button class="sm danger" data-del="${esc(f.id)}" type="button">Hapus permanen</button>`}</div>`;
+        ${f.games.length > 1 ? '<span class="hint">Juga dipakai game lain</span>' : ''}
+        ${used ? '<span class="badge">Dipakai</span>' : `<button class="sm danger" data-del="${esc(f.id)}" data-shared="${f.games.length > 1 ? 1 : ''}" type="button">${f.games.length > 1 ? 'Hapus dari game ini' : 'Hapus permanen'}</button>`}</div>`;
     }).join('')}</div>` : '<p class="hint">Belum ada file.</p>'}`;
   root.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
-    if (!confirm('Hapus file ini permanen dari database? Tidak bisa dibatalkan.')) return;
-    try { await api('DELETE', '/api/assets/' + b.dataset.del); toast('File dihapus.'); renderFiles(); } catch (err) { toast(err.message, true); }
+    if (!confirm(b.dataset.shared ? 'Hapus file ini dari game ini? Game lain tetap bisa memakainya.' : 'Hapus file ini permanen dari database? Tidak bisa dibatalkan.')) return;
+    try { await api('DELETE', '/api/assets/' + b.dataset.del + '?game=' + curGame()); toast('File dihapus.'); renderFiles(); } catch (err) { toast(err.message, true); }
   });
 }
 

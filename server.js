@@ -46,7 +46,7 @@ q = {
   renameTheme: db.prepare('UPDATE themes SET name = ? WHERE id = ?'),
   delTheme: db.prepare('DELETE FROM themes WHERE id = ?'),
   latest: db.prepare('SELECT id, data, created_at FROM config_versions WHERE theme_id = ? ORDER BY id DESC LIMIT 1'),
-  allLatest: db.prepare('SELECT data FROM config_versions WHERE id IN (SELECT MAX(id) FROM config_versions GROUP BY theme_id)'),
+  allLatest: db.prepare('SELECT cv.data, t.game FROM config_versions cv JOIN themes t ON t.id = cv.theme_id WHERE cv.id IN (SELECT MAX(id) FROM config_versions GROUP BY theme_id)'),
   version: db.prepare('SELECT id, data FROM config_versions WHERE id = ? AND theme_id = ?'),
   versions: db.prepare('SELECT id, note, created_at FROM config_versions WHERE theme_id = ? ORDER BY id DESC LIMIT ?'),
   addVersion: db.prepare('INSERT INTO config_versions (theme_id, data, note, created_at) VALUES (?, ?, ?, ?) RETURNING id'),
@@ -58,8 +58,12 @@ q = {
   updLink: db.prepare('UPDATE links SET label = ?, active = ?, expires_on = ? WHERE token = ?'),
   delLink: db.prepare('DELETE FROM links WHERE token = ?'),
   asset: db.prepare('SELECT mime, data FROM assets WHERE id = ?'),
-  assets: db.prepare('SELECT id, name, mime, size, created_at FROM assets ORDER BY created_at DESC'),
-  addAsset: db.prepare('INSERT INTO assets (id, name, mime, size, data, created_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING'),
+  assets: db.prepare("SELECT id, name, mime, size, created_at, games FROM assets WHERE games LIKE ? ORDER BY created_at DESC"),
+  // a file uploaded again from another game (same content = same id) gets that game added
+  addAsset: db.prepare("INSERT INTO assets (id, name, mime, size, data, created_at, games) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET games = CASE WHEN assets.games LIKE ? THEN assets.games WHEN assets.games = '' THEN ? ELSE assets.games || ? END"),
+  assetGames: db.prepare('SELECT games FROM assets WHERE id = ?'),
+  setAssetGames: db.prepare('UPDATE assets SET games = ? WHERE id = ?'),
+  untaggedAssets: db.prepare("SELECT id FROM assets WHERE games = ''"),
   delAsset: db.prepare('DELETE FROM assets WHERE id = ?'),
   addSession: db.prepare('INSERT INTO sessions (token, expires) VALUES (?, ?)'),
   session: db.prepare('SELECT expires FROM sessions WHERE token = ?'),
@@ -158,6 +162,13 @@ const FRESHO_FILES = {
   sBonus: ['fresho-suara-bonus.wav', 'Fresho · Suara bonus'], sBomb: ['fresho-suara-bom.wav', 'Fresho · Suara bom'],
   music: ['fresho-musik.wav', 'Fresho · Musik latar'],
 };
+// game(s) each Fresho file belongs to: shared art in both, game-specific sounds in their own game
+const FRESHO_GAMES = { bgL: 'tangkap,tebas', bgP: 'tangkap', lychee: 'tangkap,tebas', peach: 'tangkap,tebas', lime: 'tangkap,tebas', bottleLM: 'tangkap,tebas',
+  bottleLP: 'tangkap,tebas', music: 'tangkap,tebas', urchin: 'tebas', sCut: 'tebas', sPop: 'tebas', sHit: 'tebas', sCombo: 'tebas', sSkill: 'tebas', sCatch: 'tangkap', sBonus: 'tangkap', sBomb: 'tangkap' };
+const tags = (list) => { const g = [...new Set(list)].filter((x) => GAMES[x]).sort(); return g.length ? ',' + g.join(',') + ',' : ''; }; // '' = re-tagged from usage on next start
+const tagList = (s) => String(s || '').split(',').filter(Boolean);
+// add a file for a game (or keep the existing one and add that game to it)
+const addAssetFor = (id, name, mime, size, data, game) => q.addAsset.run(id, name, mime, size, data, now(), tags([game]), `%,${game},%`, tags([game]), game + ',');
 const FRESHO = {};
 async function seedFresho() {
 for (const [k, [file, name]] of Object.entries(FRESHO_FILES)) {
@@ -165,7 +176,8 @@ for (const [k, [file, name]] of Object.entries(FRESHO_FILES)) {
     const data = fs.readFileSync(path.join(__dirname, 'seed', 'fresho', file));
     const ext = path.extname(file).slice(1), mime = ext === 'wav' ? 'audio/wav' : 'image/svg+xml';
     const id = crypto.createHash('sha256').update(data).digest('hex').slice(0, 32) + '.' + ext;
-    await q.addAsset.run(id, name, mime, data.length, data, now());
+    await q.addAsset.run(id, name, mime, data.length, data, now(), tags(FRESHO_GAMES[k].split(',')), '%', '', '');
+    await q.setAssetGames.run(tags(FRESHO_GAMES[k].split(',')), id);
     FRESHO[k] = '/uploads/' + id;
   } catch (e) { FRESHO[k] = ''; console.warn('seed', file, e.message); }
 }
@@ -250,10 +262,18 @@ function readBody(req, limit) {
 function cookies(req) { const out = {}; for (const p of (req.headers.cookie || '').split(';')) { const i = p.indexOf('='); if (i > 0) out[p.slice(0, i).trim()] = decodeURIComponent(p.slice(i + 1).trim()); } return out; }
 async function authed(req) { const t = cookies(req).cms_session; if (!t) return false; const s = await q.session.get(t); return !!s && Number(s.expires) > Date.now(); }
 const fails = new Map(); // ip -> { n, until }
-async function referencedAssets() {
+// files used by the current config of the themes (of one game, or of all games)
+async function referencedAssets(game) {
   const set = new Set();
-  for (const { data } of await q.allLatest.all()) for (const m of data.matchAll(/"\/uploads\/([^"]+)"/g)) set.add(m[1]);
+  for (const r of await q.allLatest.all()) if (!game || r.game === game) for (const m of r.data.matchAll(/"\/uploads\/([^"]+)"/g)) set.add(m[1]);
   return set;
+}
+// files from before the per-game File tab: they belong to the games whose themes use them, unused ones to every game
+async function tagOldAssets() {
+  const rows = await q.untaggedAssets.all(); if (!rows.length) return;
+  const by = {}; for (const r of await q.allLatest.all()) for (const m of r.data.matchAll(/"\/uploads\/([^"]+)"/g)) (by[m[1]] = by[m[1]] || new Set()).add(r.game);
+  for (const { id } of rows) await q.setAssetGames.run(tags(by[id] ? [...by[id]] : Object.keys(GAMES)), id);
+  console.log(`${rows.length} file lama ditandai per game`);
 }
 const PUBLIC = { 'Access-Control-Allow-Origin': '*' };
 
@@ -439,9 +459,10 @@ async function api(req, res, url) {
   }
 
   // assets (shared by all themes)
+  // files of one game (?game=), as the File tab of a theme shows them
   if (p === '/api/assets' && m === 'GET') {
-    const used = (await referencedAssets());
-    return json(res, 200, (await q.assets.all()).map(a => ({ ...a, url: '/uploads/' + a.id, used: used.has(a.id) })));
+    const game = url.searchParams.get('game'), g = GAMES[game] ? game : null, used = await referencedAssets(g);
+    return json(res, 200, (await q.assets.all(g ? `%,${g},%` : '%')).map(a => ({ ...a, games: tagList(a.games), url: '/uploads/' + a.id, used: used.has(a.id) })));
   }
   if (p === '/api/assets' && m === 'POST') {
     const body = await readBody(req, Math.ceil(MAX_UPLOAD * 1.4) + 4096);
@@ -451,12 +472,17 @@ async function api(req, res, url) {
     if (!data.length) return json(res, 400, { error: 'File kosong.' });
     if (data.length > MAX_UPLOAD) return json(res, 413, { error: 'File terlalu besar (maks 8 MB).' });
     const id = crypto.createHash('sha256').update(data).digest('hex').slice(0, 32) + '.' + ext;
-    (await q.addAsset.run(id, str(body.name, 120) || id, body.type.replace('x-', ''), data.length, data, now()));
+    (await addAssetFor(id, str(body.name, 120) || id, body.type.replace('x-', ''), data.length, data, gameOf(body.game)));
     return json(res, 200, { id, url: '/uploads/' + id });
   }
+  // remove a file from one game (?game=); it is deleted for good once no game has it and no theme uses it
   if ((mm = p.match(/^\/api\/assets\/([a-f0-9]{32}\.[a-z0-9]+)$/)) && m === 'DELETE') {
-    if ((await referencedAssets()).has(mm[1])) return json(res, 409, { error: 'File ini masih dipakai oleh salah satu tema.' });
-    (await q.delAsset.run(mm[1]));
+    const game = url.searchParams.get('game'), g = GAMES[game] ? game : null;
+    if ((await referencedAssets(g)).has(mm[1])) return json(res, 409, { error: 'File ini masih dipakai oleh salah satu tema.' });
+    const row = await q.assetGames.get(mm[1]); if (!row) return json(res, 404, { error: 'File tidak ditemukan.' });
+    const left = g ? tagList(row.games).filter((x) => x !== g) : [];
+    if (left.length || (await referencedAssets()).has(mm[1])) await q.setAssetGames.run(tags(left), mm[1]);
+    else await q.delAsset.run(mm[1]);
     return json(res, 200, { ok: true });
   }
   return json(res, 404, { error: 'Tidak ditemukan.' });
@@ -503,6 +529,7 @@ async function init() {
     if (!(await db.prepare('SELECT 1 AS x FROM config_versions WHERE theme_id = ?').get(id))) await saveVersion(id, JSON.stringify(DEFAULTS), 'Config bawaan');
   }
   await seedFresho();
+  await tagOldAssets();
   server.listen(PORT, () => console.log(`CMS Tangkap Segarnya! jalan di http://localhost:${PORT}${BASE}/  (database: ${db.kind === 'pg' ? 'PostgreSQL' : 'SQLite'}, game: ${GAME_URL})`));
 }
 init().catch((e) => { console.error('CMS gagal start:', e); process.exit(1); });

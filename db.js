@@ -12,6 +12,8 @@ const SCHEMA_PG = `
   CREATE TABLE IF NOT EXISTS links (token TEXT PRIMARY KEY, theme_id INTEGER NOT NULL REFERENCES themes(id) ON DELETE CASCADE, label TEXT NOT NULL,
     active INTEGER NOT NULL DEFAULT 1, expires_on TEXT, created_at TEXT NOT NULL, extra TEXT);
   CREATE TABLE IF NOT EXISTS assets (id TEXT PRIMARY KEY, name TEXT NOT NULL, mime TEXT NOT NULL, size INTEGER NOT NULL, data BYTEA NOT NULL, created_at TEXT NOT NULL);
+  -- games a file belongs to, e.g. ',tangkap,tebas,' (the File tab of a theme lists only its game's files)
+  ALTER TABLE assets ADD COLUMN IF NOT EXISTS games TEXT NOT NULL DEFAULT '';
   CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, expires BIGINT NOT NULL);
   CREATE TABLE IF NOT EXISTS scores (id BIGSERIAL PRIMARY KEY, game TEXT NOT NULL, link TEXT NOT NULL DEFAULT '', name TEXT NOT NULL,
     score INTEGER NOT NULL, day TEXT NOT NULL, created_at TEXT NOT NULL);
@@ -36,6 +38,7 @@ function upgradeSqlite(db) {
   db.exec('CREATE INDEX IF NOT EXISTS cv_theme ON config_versions (theme_id, id)');
   if (!cols('links').includes('extra')) db.exec('ALTER TABLE links ADD COLUMN extra TEXT');
   if (!cols('themes').includes('game')) db.exec("ALTER TABLE themes ADD COLUMN game TEXT NOT NULL DEFAULT 'tangkap'");
+  if (!cols('assets').includes('games')) db.exec("ALTER TABLE assets ADD COLUMN games TEXT NOT NULL DEFAULT ''");
 }
 
 function openSqlite(file) {
@@ -99,7 +102,7 @@ async function importSqlite(pg, file, log) {
     await copy('themes', ['id', 'name', 'game', 'created_at']);
     await copy('config_versions', ['id', 'theme_id', 'data', 'note', 'created_at']);
     await copy('links', ['token', 'theme_id', 'label', 'active', 'expires_on', 'created_at', 'extra']);
-    await copy('assets', ['id', 'name', 'mime', 'size', 'data', 'created_at']);
+    await copy('assets', ['id', 'name', 'mime', 'size', 'data', 'created_at', 'games']);
     await copy('sessions', ['token', 'expires']);
     await copy('scores', ['id', 'game', 'link', 'name', 'score', 'day', 'created_at']);
     for (const t of ['themes', 'config_versions', 'scores']) {
