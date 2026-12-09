@@ -1,0 +1,27 @@
+{
+  "texts": {
+    "title1": "Tebas",
+    "title2": "Segar!",
+    "tagline": "Belah buahnya, pecahkan gelembung botolnya, hindari landak laut. HP kamu jadi pedang air.",
+    "scanTitle": "Scan untuk jadi pedang",
+    "hint": "Tebas gelembung botol · hindari landak laut",
+    "thanks": "Terima kasih sudah main!"
+  },
+  "rules": {
+    "roundSeconds": 60,
+    "resultsSeconds": 15,
+    "ptsFruit": 5,
+    "ptsBotol": 10,
+    "ptsRasa": 20,
+    "ptsLandak": -15,
+    "cutSpeed": 7,
+    "chanceBotol": 11,
+    "chanceRasa": 4,
+    "chanceLandak": 11
+  },
+  "modes": {
+    "twoPlayer": 1,
+    "cpu": 1,
+    "online": 0
+  }
+}

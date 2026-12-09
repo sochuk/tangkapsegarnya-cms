@@ -14,7 +14,8 @@ const COOKIE_PATH = BASE || '/';
 const GAME_URL = (process.env.GAME_URL || 'http://localhost:3000').replace(/\/+$/, '');
 const DATA = path.join(__dirname, 'data');
 const PUB = path.join(__dirname, 'public');
-const DEFAULTS = JSON.parse(fs.readFileSync(path.join(__dirname, 'defaults.json'), 'utf8'));
+const DEFAULTS = JSON.parse(fs.readFileSync(path.join(__dirname, 'defaults.json'), 'utf8')); // Tangkap Segarnya!
+const DEFAULTS_TEBAS = JSON.parse(fs.readFileSync(path.join(__dirname, 'defaults-tebas.json'), 'utf8'));
 const MAX_UPLOAD = 8 * 1024 * 1024;
 const KEEP_VERSIONS = 50;
 fs.mkdirSync(DATA, { recursive: true });
@@ -45,6 +46,10 @@ if (!db.prepare('PRAGMA table_info(config_versions)').all().some(c => c.name ===
   db.exec('ALTER TABLE config_versions ADD COLUMN theme_id INTEGER REFERENCES themes(id) ON DELETE CASCADE');
 }
 db.exec('CREATE INDEX IF NOT EXISTS cv_theme ON config_versions (theme_id, id)');
+// multi-game: every theme belongs to one game (existing themes are Tangkap Segarnya!)
+if (!db.prepare('PRAGMA table_info(themes)').all().some(c => c.name === 'game')) {
+  db.exec("ALTER TABLE themes ADD COLUMN game TEXT NOT NULL DEFAULT 'tangkap'");
+}
 if (!db.prepare('SELECT 1 FROM themes LIMIT 1').get()) {
   const id = Number(db.prepare('INSERT INTO themes (name, created_at) VALUES (?, ?)').run(DEFAULTS.texts.title, now()).lastInsertRowid);
   db.prepare('UPDATE config_versions SET theme_id = ? WHERE theme_id IS NULL').run(id);
@@ -54,11 +59,11 @@ if (!db.prepare('SELECT 1 FROM themes LIMIT 1').get()) {
 }
 
 const q = {
-  themes: db.prepare(`SELECT t.id, t.name, t.created_at, (SELECT created_at FROM config_versions WHERE theme_id = t.id ORDER BY id DESC LIMIT 1) AS updated_at,
-    (SELECT COUNT(*) FROM links WHERE theme_id = t.id) AS links FROM themes t ORDER BY t.id`),
-  theme: db.prepare('SELECT id, name FROM themes WHERE id = ?'),
-  firstTheme: db.prepare('SELECT id FROM themes ORDER BY id LIMIT 1'),
-  addTheme: db.prepare('INSERT INTO themes (name, created_at) VALUES (?, ?)'),
+  themes: db.prepare(`SELECT t.id, t.name, t.game, t.created_at, (SELECT created_at FROM config_versions WHERE theme_id = t.id ORDER BY id DESC LIMIT 1) AS updated_at,
+    (SELECT COUNT(*) FROM links WHERE theme_id = t.id) AS links FROM themes t ORDER BY t.game, t.id`),
+  theme: db.prepare('SELECT id, name, game FROM themes WHERE id = ?'),
+  firstTheme: db.prepare('SELECT id FROM themes WHERE game = ? ORDER BY id LIMIT 1'),
+  addTheme: db.prepare('INSERT INTO themes (name, game, created_at) VALUES (?, ?, ?)'),
   renameTheme: db.prepare('UPDATE themes SET name = ? WHERE id = ?'),
   delTheme: db.prepare('DELETE FROM themes WHERE id = ?'),
   latest: db.prepare('SELECT id, data, created_at FROM config_versions WHERE theme_id = ? ORDER BY id DESC LIMIT 1'),
@@ -88,8 +93,8 @@ function saveVersion(themeId, data, note) {
   return id;
 }
 function themeConfig(themeId) {
-  const row = q.latest.get(themeId);
-  return row && { ...JSON.parse(row.data), version: row.id, updatedAt: row.created_at };
+  const row = q.latest.get(themeId), t = q.theme.get(themeId);
+  return row && { ...JSON.parse(row.data), game: t?.game || 'tangkap', version: row.id, updatedAt: row.created_at };
 }
 // a link is usable while active and not past its last day (inclusive, server local time)
 function linkState(l) {
@@ -111,6 +116,29 @@ const str = (v, max, def = '') => (typeof v === 'string' ? v.trim().slice(0, max
 const num = (v, min, max, def) => { const n = Number(v); return Number.isFinite(n) && v !== '' && v !== null ? Math.min(max, Math.max(min, n)) : def; };
 const assetUrl = (v) => { const s = str(v, 200); return s.startsWith('/uploads/') && ASSET_RE.test(s.slice(9)) ? s : ''; };
 const dateOrNull = (v) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !isNaN(new Date(v)) ? v : null);
+
+// Tebas Segar!: texts, rules and which modes the menu offers
+const TEBAS_TEXTS = { title1: 20, title2: 20, tagline: 160, scanTitle: 40, hint: 80, thanks: 80 };
+const TEBAS_RULES = { roundSeconds: [10, 600], resultsSeconds: [3, 120], ptsFruit: [-1000, 1000], ptsBotol: [-1000, 1000], ptsRasa: [-1000, 1000],
+  ptsLandak: [-1000, 1000], cutSpeed: [2, 20], chanceBotol: [0, 60], chanceRasa: [0, 60], chanceLandak: [0, 60] };
+function cleanTebas(c) {
+  if (!c || typeof c !== 'object') return { errors: ['Config tidak valid'] };
+  const t = c.texts || {}, r = c.rules || {}, md = c.modes || {}, D = DEFAULTS_TEBAS;
+  const out = { texts: {}, rules: {}, modes: {} };
+  for (const [k, max] of Object.entries(TEBAS_TEXTS)) out.texts[k] = str(t[k], max) || D.texts[k];
+  for (const [k, [min, max]] of Object.entries(TEBAS_RULES)) out.rules[k] = num(r[k], min, max, D.rules[k]);
+  for (const k of ['ptsFruit', 'ptsBotol', 'ptsRasa', 'ptsLandak']) out.rules[k] = Math.round(out.rules[k]);
+  for (const k of Object.keys(D.modes)) out.modes[k] = md[k] === undefined ? D.modes[k] : (md[k] && md[k] !== '0' ? 1 : 0);
+  const errors = [];
+  if (!out.modes.twoPlayer && !out.modes.cpu && !out.modes.online) errors.push('Minimal satu mode harus aktif.');
+  if (out.rules.chanceBotol + out.rules.chanceRasa + out.rules.chanceLandak > 90) errors.push('Total peluang botol, Botol Rasa, dan landak maksimal 90% (sisanya buah).');
+  return { config: out, errors };
+}
+const GAMES = {
+  tangkap: { name: 'Tangkap Segarnya!', defaults: DEFAULTS, clean: (c) => cleanConfig(c) },
+  tebas: { name: 'Tebas Segar!', defaults: DEFAULTS_TEBAS, clean: (c) => cleanTebas(c) },
+};
+const gameOf = (g) => (GAMES[g] ? g : 'tangkap');
 
 function cleanConfig(c) {
   const errors = [];
@@ -189,7 +217,10 @@ async function api(req, res, url) {
     if (st !== 'ok') return json(res, 410, { error: st === 'expired' ? 'Masa berlaku link sudah habis.' : 'Link sedang dinonaktifkan.', state: st }, PUBLIC);
     return json(res, 200, { ...themeConfig(l.theme_id), link: { label: l.label } }, PUBLIC);
   }
-  if (p === '/api/config' && m === 'GET') return json(res, 200, themeConfig(q.firstTheme.get().id), PUBLIC); // default theme (game opened without a link)
+  if (p === '/api/config' && m === 'GET') { // a game opened without a billboard link: its first theme, or its defaults
+    const game = gameOf(url.searchParams.get('game')), first = q.firstTheme.get(game);
+    return json(res, 200, first ? themeConfig(first.id) : { ...GAMES[game].defaults, game }, PUBLIC);
+  }
 
   if (p === '/api/session' && m === 'GET') return json(res, 200, { loggedIn: authed(req), gameUrl: GAME_URL });
   if (p === '/api/login' && m === 'POST') {
@@ -215,7 +246,8 @@ async function api(req, res, url) {
   if (!authed(req)) return json(res, 401, { error: 'Silakan masuk dulu.' });
   if (m !== 'GET' && !(req.headers['content-type'] || '').startsWith('application/json')) return json(res, 415, { error: 'Harus JSON.' });
 
-  if (p === '/api/defaults' && m === 'GET') return json(res, 200, DEFAULTS);
+  if (p === '/api/defaults' && m === 'GET') return json(res, 200, GAMES[gameOf(url.searchParams.get('game'))].defaults);
+  if (p === '/api/games' && m === 'GET') return json(res, 200, Object.entries(GAMES).map(([id, g]) => ({ id, name: g.name })));
   // change the admin password from the UI (stored in data/admin-password.txt; other sessions are signed out)
   if (p === '/api/password' && m === 'POST') {
     if (process.env.CMS_PASSWORD) return json(res, 409, { error: 'Password diatur lewat variabel CMS_PASSWORD di server, jadi tidak bisa diganti dari sini.' });
@@ -236,10 +268,11 @@ async function api(req, res, url) {
     const body = await readBody(req, 4096);
     const src = body.copyFrom ? q.latest.get(Number(body.copyFrom)) : null;
     if (body.copyFrom && !src) return json(res, 404, { error: 'Tema sumber tidak ditemukan.' });
+    const game = src ? q.theme.get(Number(body.copyFrom)).game : gameOf(body.game); // a copy stays in its game
     const name = str(body.name, 60) || 'Tema baru';
-    const id = Number(q.addTheme.run(name, now()).lastInsertRowid);
-    saveVersion(id, src ? src.data : JSON.stringify(DEFAULTS), src ? `Disalin dari tema #${body.copyFrom}` : 'Config bawaan');
-    return json(res, 200, { id, name });
+    const id = Number(q.addTheme.run(name, game, now()).lastInsertRowid);
+    saveVersion(id, src ? src.data : JSON.stringify(GAMES[game].defaults), src ? `Disalin dari tema #${body.copyFrom}` : 'Config bawaan');
+    return json(res, 200, { id, name, game });
   }
   if ((mm = p.match(/^\/api\/themes\/(\d+)(\/.*)?$/))) {
     const themeId = Number(mm[1]), sub = mm[2] || '';
@@ -257,7 +290,7 @@ async function api(req, res, url) {
     if (sub === '/config' && m === 'GET') return json(res, 200, themeConfig(themeId));
     if (sub === '/config' && m === 'PUT') {
       const body = await readBody(req, 512 * 1024);
-      const { config, errors } = cleanConfig(body.config);
+      const { config, errors } = GAMES[gameOf(theme.game)].clean(body.config);
       if (errors.length) return json(res, 422, { error: errors.join(' '), errors });
       saveVersion(themeId, JSON.stringify(config), str(body.note, 120));
       return json(res, 200, themeConfig(themeId));

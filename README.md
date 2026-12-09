@@ -1,4 +1,4 @@
-# CMS Tangkap Segarnya!
+# CMS Mini Game
 
 Panel admin untuk mengatur game [Tangkap Segarnya!](../tangkapsegarnya) tanpa mengubah kode: gambar item, latar, keranjang, suara, teks, poin, peluang muncul, dan aturan ronde. Bisa memuat banyak **tema**, dan setiap tema bisa dibagikan lewat **link billboard** ke beberapa perusahaan.
 
@@ -34,6 +34,15 @@ Sekarang berjalan di http://103.150.227.194:8091/ (container `minigame-cms`), di
 | `GAME_URL` | `http://localhost:3000` | Alamat publik game. Dipakai untuk membuat link billboard, tombol "Buka game", dan pratinjau gambar bawaan. **Wajib diisi dengan domain asli saat deploy.** |
 
 Di sisi game, set `CMS_URL` ke alamat CMS (default `http://localhost:4000`). Kosongkan (`CMS_URL=`) untuk mematikan CMS.
+
+## Beberapa game
+
+CMS ini mengelola beberapa game: **Tangkap Segarnya!** dan **Tebas Segar!**. Setiap tema milik satu game (dipilih saat **Tema baru**; **Duplikat** tetap di game yang sama). Pemilih tema dikelompokkan per game, dan tab isian mengikuti game-nya:
+
+- **Tangkap Segarnya!**: Item jatuh, Tampilan & teks, Suara, Aturan.
+- **Tebas Segar!**: Teks & mode (judul, tagline, petunjuk, mode 2 Pemain / Lawan CPU / Online) dan Aturan (durasi, poin buah/botol/Botol Rasa/landak, peluang muncul, kecepatan tebas minimal, lama layar hasil). Benda di game ini digambar 3D dari kode, jadi tidak ada gambar yang diunggah.
+
+Link billboard, riwayat, dan file berlaku sama untuk semua game. Config bawaan tiap game: `defaults.json` (Tangkap) dan `defaults-tebas.json` (Tebas; samakan dengan `public/tebas/js/net.js` di repo game). Game yang dibuka tanpa link memakai tema pertama game itu, atau config bawaan kalau belum ada temanya.
 
 ## Tema dan link billboard
 
