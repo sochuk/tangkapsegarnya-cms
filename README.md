@@ -44,6 +44,20 @@ CMS ini mengelola beberapa game: **Tangkap Segarnya!** dan **Tebas Segar!**. Set
 
 Link billboard, riwayat, dan file berlaku sama untuk semua game. Config bawaan tiap game: `defaults.json` (Tangkap) dan `defaults-tebas.json` (Tebas; samakan dengan `public/tebas/js/net.js` di repo game). Game yang dibuka tanpa link memakai tema pertama game itu, atau config bawaan kalau belum ada temanya.
 
+## Template AQUA Fruity Fresho
+
+**Tema baru → Isi awal: AQUA Fruity Fresho** mengisi tema sesuai proposal: judul (Catch-A-Fruit / Fresho Slash), gaya Tunnel Neon, item leci, persik, jeruk nipis, botol Lime Mint dan Lychee Peach, serta teks hadiah. Semua tetap bisa diubah.
+
+Pengaturan per tema yang berkaitan:
+- **Gaya tampilan** (Langit / Tunnel Neon untuk Catch-A-Fruit; Taman jus / Tunnel Neon untuk Fresho Slash).
+- **Teks hadiah** (kartu/pita 🎁) dan **Logo brand**.
+- **Leaderboard hari ini** (tab Aturan).
+- Fresho Slash punya tab **Gambar & suara**: latar, logo, gambar per benda (kosong = model 3D), dan suara (kosong = bunyi bawaan).
+
+## Menu game: satu link, beberapa game
+
+Di tab **Link billboard**, setiap link punya pilihan **+ (game lain)**: pilih tema game lain untuk ikut di link itu. Link dengan lebih dari satu game membuka **menu pilih game** di billboard: pengunjung scan QR, memilih game di HP, lalu memilih main berdua atau sendiri. Menonaktifkan link menghentikan semua game di link itu.
+
 ## Tema dan link billboard
 
 ```

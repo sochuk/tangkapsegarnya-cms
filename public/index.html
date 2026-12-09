@@ -122,6 +122,7 @@ dialog form{display:grid;gap:12px}
     <button data-tab="rules">Aturan</button>
     <button data-tab="tTexts">Teks &amp; mode</button>
     <button data-tab="tRules">Aturan</button>
+    <button data-tab="tAssets">Gambar &amp; suara</button>
     <button data-tab="links">Link billboard</button>
     <button data-tab="files">File</button>
     <button data-tab="history">Riwayat</button>
@@ -134,6 +135,7 @@ dialog form{display:grid;gap:12px}
     <section class="panel" id="tab-links" hidden></section>
     <section class="panel" id="tab-tTexts" hidden></section>
     <section class="panel" id="tab-tRules" hidden></section>
+    <section class="panel" id="tab-tAssets" hidden></section>
     <section class="panel" id="tab-files" hidden></section>
     <section class="panel" id="tab-history" hidden></section>
   </main>
@@ -143,6 +145,7 @@ dialog form{display:grid;gap:12px}
     <div><h2>Tema baru</h2><p class="hint">Setiap tema milik satu game. Isinya dimulai dari pengaturan bawaan game itu.</p></div>
     <label>Game<select id="ngame"></select></label>
     <label>Nama tema<input id="nname" maxlength="60" placeholder="mis. nama brand atau kampanye" required></label>
+    <label>Isi awal<select id="ntpl"><option value="">Pengaturan bawaan game</option><option value="fresho">AQUA Fruity Fresho (sesuai proposal)</option></select></label>
     <div class="row" style="justify-content:flex-end"><button type="button" id="ncancel">Batal</button><button class="primary" type="submit">Buat tema</button></div>
   </form>
 </dialog>
@@ -167,8 +170,8 @@ const $ = (id) => document.getElementById(id);
 const esc = (t) => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 let cfg = null, savedJSON = '', DEF = null, gameUrl = '', tab = 'items', themes = [], themeId = null, games = [];
 // each game has its own editor tabs; links, files and history work the same for every game
-const TABS = { tangkap: ['items', 'look', 'sounds', 'rules', 'links', 'files', 'history'], tebas: ['tTexts', 'tRules', 'links', 'files', 'history'] };
-const ALL_TABS = ['items', 'look', 'sounds', 'rules', 'tTexts', 'tRules', 'links', 'files', 'history'];
+const TABS = { tangkap: ['items', 'look', 'sounds', 'rules', 'links', 'files', 'history'], tebas: ['tTexts', 'tAssets', 'tRules', 'links', 'files', 'history'] };
+const ALL_TABS = ['items', 'look', 'sounds', 'rules', 'tTexts', 'tAssets', 'tRules', 'links', 'files', 'history'];
 const curGame = () => themes.find(x => x.id === themeId)?.game || 'tangkap';
 const gameName = (g) => games.find(x => x.id === g)?.name || g;
 const GAME_PATH = { tangkap: '/', tebas: '/tebas/' };
@@ -235,7 +238,7 @@ $('ncancel').onclick = () => $('newdlg').close();
 $('newform').onsubmit = async (e) => {
   e.preventDefault();
   try {
-    const t = await api('POST', '/api/themes', { name: $('nname').value, game: $('ngame').value });
+    const t = await api('POST', '/api/themes', { name: $('nname').value, game: $('ngame').value, template: $('ntpl').value });
     $('newdlg').close(); savedJSON = JSON.stringify(cfg); await loadThemes(t.id); tab = TABS[t.game][0]; render();
     toast(`Tema ${gameName(t.game)} dibuat dari pengaturan bawaan.`);
   } catch (err) { toast(err.message, true); }
@@ -256,6 +259,11 @@ $('tdel').onclick = async () => {
 };
 function setConfig(c) {
   cfg = {}; for (const k of Object.keys(c)) if (!['version', 'updatedAt', 'game', 'link'].includes(k)) cfg[k] = c[k];
+  // themes saved before a field existed: fill it from the game's defaults
+  if (DEF) for (const k of Object.keys(DEF)) {
+    if (cfg[k] === undefined) cfg[k] = JSON.parse(JSON.stringify(DEF[k]));
+    else if (cfg[k] && typeof cfg[k] === 'object' && !Array.isArray(cfg[k]) && DEF[k] && typeof DEF[k] === 'object') for (const j of Object.keys(DEF[k])) if (cfg[k][j] === undefined) cfg[k][j] = DEF[k][j];
+  }
   savedJSON = JSON.stringify(cfg); markDirty();
 }
 const dirty = () => cfg && JSON.stringify(cfg) !== savedJSON;
@@ -280,12 +288,14 @@ function loadSprites() {
   s.onload = () => { SPR = window.SPR; render(); }; s.onerror = () => {};
   document.head.appendChild(s);
 }
-const SPRITES = { water: 'Botol air', flavor: 'Botol rasa buah', orange: 'Jeruk', straw: 'Stroberi', apple: 'Apel', grape: 'Anggur', bomb: 'Bom' };
+const SPRITES = { water: 'Botol air', flavor: 'Botol rasa buah', orange: 'Jeruk', straw: 'Stroberi', apple: 'Apel', grape: 'Anggur', bomb: 'Bom',
+  lychee: 'Leci', peach: 'Persik', lime: 'Jeruk nipis', mint: 'Daun mint', bottleLM: 'Botol Lime Mint', bottleLP: 'Botol Lychee Peach' };
 function builtinSrc(kind, it) {
   if (!SPR) return '';
   try {
     if (kind === 'item') return it.sprite ? SPR.url(it.sprite === 'bomb' ? SPR.bomb(String(it.points).replace('-', '−')) : SPR[it.sprite]()) : '';
-    if (kind === 'background' || kind === 'phoneBackground' || kind === 'backgroundPortrait') return SPR.url(SPR.background());
+    if (kind === 'background' || kind === 'phoneBackground' || kind === 'backgroundPortrait') return SPR.url(cfg.style === 'tunnel' && SPR.tunnel ? SPR.tunnel() : SPR.background());
+    if (kind === 'logo') return '';
     if (kind === 'catcher1') return SPR.url(SPR.catcher(1));
     if (kind === 'catcher2') return SPR.url(SPR.catcher(2));
   } catch {}
@@ -321,7 +331,7 @@ function render() {
   if (!allowed.includes(tab)) tab = allowed[0];
   for (const b of $('tabs').children) { b.classList.toggle('on', b.dataset.tab === tab); b.hidden = !allowed.includes(b.dataset.tab); }
   for (const t of ALL_TABS) $('tab-' + t).hidden = t !== tab;
-  ({ items: renderItems, look: renderLook, sounds: renderSounds, rules: renderRules, tTexts: renderTebasTexts, tRules: renderTebasRules, links: renderLinks, files: renderFiles, history: renderHistory })[tab]();
+  ({ items: renderItems, look: renderLook, sounds: renderSounds, rules: renderRules, tTexts: renderTebasTexts, tAssets: renderTebasAssets, tRules: renderTebasRules, links: renderLinks, files: renderFiles, history: renderHistory })[tab]();
 }
 // inputs carry data-k="path.to.field"; writes go straight into cfg
 function bindInputs(root, onChange) {
@@ -403,6 +413,7 @@ const LOOK = [
   ['phoneBackground', 'Latar HP pemain', 'Opsional. Kosong = pakai latar layar besar.', true],
   ['catcher1', 'Keranjang Pemain 1', 'Rasio sekitar 16:9 (mis. 640×360), PNG transparan. Bibir keranjang di bagian atas gambar.', true],
   ['catcher2', 'Keranjang Pemain 2', 'Sama seperti Pemain 1.', true],
+  ['logo', 'Logo brand', 'PNG transparan. Tampil di pojok kiri atas lobi. Kosong = tanpa logo.', true],
 ];
 function renderLook() {
   const root = $('tab-look');
@@ -413,6 +424,8 @@ function renderLook() {
       <label>Subjudul lobi<input data-k="texts.lobbySubtitle" value="${esc(cfg.texts.lobbySubtitle)}" maxlength="120"></label>
       <label>Pesan di HP setelah main<input data-k="texts.thanks" value="${esc(cfg.texts.thanks)}" maxlength="80"></label>
       <label>Nama lawan Bot <span class="hint">Untuk pemain yang memilih "Main sendiri".</span><input data-k="texts.botName" value="${esc(cfg.texts.botName || '')}" maxlength="14"></label>
+      <label>Teks hadiah <span class="hint">Kartu 🎁 di lobi. Kosong = tidak tampil.</span><input data-k="texts.rewardText" value="${esc(cfg.texts.rewardText || '')}" maxlength="120"></label>
+      <label>Gaya tampilan <span class="hint">Dipakai bila latar tidak diunggah.</span><select data-k="style"><option value="sky"${cfg.style !== 'tunnel' ? ' selected' : ''}>Langit cerah</option><option value="tunnel"${cfg.style === 'tunnel' ? ' selected' : ''}>Tunnel Neon (AQUA Fruity Fresho)</option></select></label>
     </div>
     <div><h2>Gambar</h2><p class="hint">Kosongkan untuk memakai gambar bawaan game.</p></div>
     <div class="grid">${LOOK.map(([k, title, hint, wide]) => `
@@ -466,7 +479,8 @@ function renderRules() {
   const root = $('tab-rules');
   root.innerHTML = `<div class="row"><div style="flex:1"><h2>Aturan main</h2><p class="hint">Jeda dan kecepatan berubah bertahap dari nilai awal ke nilai akhir selama ronde. Layar 1920 px lebar.</p></div>
       <button type="button" id="rdef">Kembalikan aturan bawaan</button></div>
-    <div class="grid">${RULES.map(([k, l, min, max, step, hint]) => `<label>${l}${hint ? ` <span class="hint">${hint}</span>` : ''}<input type="number" data-k="rules.${k}" value="${esc(cfg.rules[k])}" min="${min}" max="${max}" step="${step}"></label>`).join('')}</div>`;
+    <div class="grid">${RULES.map(([k, l, min, max, step, hint]) => `<label>${l}${hint ? ` <span class="hint">${hint}</span>` : ''}<input type="number" data-k="rules.${k}" value="${esc(cfg.rules[k])}" min="${min}" max="${max}" step="${step}"></label>`).join('')}</div>
+    <label style="display:flex;gap:10px;align-items:center;color:var(--ink);font-size:15px"><input type="checkbox" data-k="rules.leaderboard" ${cfg.rules.leaderboard ? 'checked' : ''} style="width:20px;height:20px;padding:0;flex:none;accent-color:var(--acc)"><span><b>Leaderboard hari ini</b> <span class="hint">5 skor tertinggi per link billboard, direset tiap hari (WIB).</span></span></label>`;
   bindInputs(root);
   $('rdef').onclick = () => { cfg.rules = { ...DEF.rules }; markDirty(); renderRules(); };
 }
@@ -479,6 +493,7 @@ const TB_TEXTS = [
   ['scanTitle', 'Judul kartu QR', 40, ''],
   ['hint', 'Petunjuk saat main', 80, 'Muncul di bawah layar di awal ronde.'],
   ['thanks', 'Pesan di HP setelah main', 80, ''],
+  ['rewardText', 'Teks hadiah', 120, 'Pita 🎁 di menu. Kosong = tidak tampil.'],
 ];
 const TB_MODES = [
   ['twoPlayer', '2 Pemain', 'Dua HP, satu arena.'],
@@ -489,6 +504,7 @@ function renderTebasTexts() {
   const root = $('tab-tTexts');
   root.innerHTML = `<div><h2>Teks</h2><p class="hint">Muncul di layar besar dan HP pemain. Buah, botol, dan landak di game ini digambar 3D dari kode, jadi tidak ada gambar yang diunggah.</p></div>
     <div class="grid">${TB_TEXTS.map(([k, l, max, hint]) => `<label>${l}${hint ? ` <span class="hint">${hint}</span>` : ''}<input data-k="texts.${k}" value="${esc(cfg.texts[k])}" maxlength="${max}"></label>`).join('')}</div>
+    <div class="grid"><label>Gaya tampilan <span class="hint">Lingkungan 3D dan bentuk buah bawaan. Gambar/latar unggahan tetap diutamakan.</span><select data-k="style"><option value="plaza"${cfg.style !== 'fresho' ? ' selected' : ''}>Taman jus (jeruk, apel, stroberi, anggur, semangka)</option><option value="fresho"${cfg.style === 'fresho' ? ' selected' : ''}>Tunnel Neon AQUA Fruity Fresho (leci, persik, jeruk nipis, mint)</option></select></label></div>
     <div><h2>Mode di menu</h2><p class="hint">Pemain 1 memilih mode dari HP. Minimal satu mode aktif.</p></div>
     <div class="grid">${TB_MODES.map(([k, l, hint]) => `<label style="display:flex;gap:10px;align-items:flex-start;color:var(--ink);font-size:15px"><input type="checkbox" data-k="modes.${k}" ${cfg.modes[k] ? 'checked' : ''} style="width:20px;height:20px;padding:0;margin-top:2px;flex:none;accent-color:var(--acc)"><span><b>${l}</b><br><span class="hint">${hint}</span></span></label>`).join('')}</div>`;
   bindInputs(root);
@@ -509,9 +525,37 @@ function renderTebasRules() {
   const root = $('tab-tRules');
   root.innerHTML = `<div class="row"><div style="flex:1"><h2>Aturan main</h2><p class="hint">Sisa peluang (100% dikurangi botol, Botol Rasa, dan landak) menjadi buah.</p></div>
       <button type="button" id="tbdef">Kembalikan aturan bawaan</button></div>
-    <div class="grid">${TB_RULES.map(([k, l, min, max, step, hint]) => `<label>${l}${hint ? ` <span class="hint">${hint}</span>` : ''}<input type="number" data-k="rules.${k}" value="${esc(cfg.rules[k])}" min="${min}" max="${max}" step="${step}"></label>`).join('')}</div>`;
+    <div class="grid">${TB_RULES.map(([k, l, min, max, step, hint]) => `<label>${l}${hint ? ` <span class="hint">${hint}</span>` : ''}<input type="number" data-k="rules.${k}" value="${esc(cfg.rules[k])}" min="${min}" max="${max}" step="${step}"></label>`).join('')}</div>
+    <label style="display:flex;gap:10px;align-items:center;color:var(--ink);font-size:15px"><input type="checkbox" data-k="rules.leaderboard" ${cfg.rules.leaderboard ? 'checked' : ''} style="width:20px;height:20px;padding:0;flex:none;accent-color:var(--acc)"><span><b>Leaderboard hari ini</b> <span class="hint">5 skor tertinggi per link billboard, direset tiap hari (WIB).</span></span></label>`;
   bindInputs(root);
   $('tbdef').onclick = () => { cfg.rules = { ...DEF.rules }; markDirty(); renderTebasRules(); };
+}
+
+// Tebas: uploaded images per object + background/logo, and sounds (empty = built-in 3D look / beeps)
+const TB_KINDS = { // [label in "taman jus" style, label in Fresho style]
+  jeruk: ['Jeruk', 'Jeruk nipis'], apel: ['Apel', 'Persik'], stroberi: ['Stroberi', 'Leci'], anggur: ['Anggur', 'Daun mint'], semangka: ['Semangka', 'Persik besar'],
+  botol: ['Gelembung botol', 'Gelembung botol Lime Mint'], rasa: ['Botol Rasa (dapat skill)', 'Botol Lychee Peach (dapat skill)'], landak: ['Landak laut', 'Landak laut'],
+};
+const TB_SOUNDS = [
+  ['cut', 'Tebas buah', 'Kosong = bunyi bawaan.'], ['pop', 'Pecah gelembung botol', ''], ['hit', 'Kena landak laut', ''],
+  ['combo', 'Combo', ''], ['skill', 'Dapat / pakai skill', ''], ['music', 'Musik latar ronde', 'Diputar berulang selama ronde. Kosong = tanpa musik.'],
+];
+function renderTebasAssets() {
+  const root = $('tab-tAssets'), fr = cfg.style === 'fresho' ? 1 : 0;
+  const slot = (k, title, hint, kind) => `<div class="slot" data-k2="${k}" data-kind="${kind}"><div><b>${title}</b>${hint ? `<p class="hint">${hint}</p>` : ''}</div>
+      ${kind === 'img' ? thumb(cfg.assets[k], k === 'background' || k === 'logo', '3D bawaan') : cfg.sounds[k] ? `<audio controls preload="none" src="${esc(u(cfg.sounds[k]))}"></audio>` : '<span class="hint">Bawaan</span>'}
+      <div class="row"><button class="sm" data-act="up" type="button">${(kind === 'img' ? cfg.assets[k] : cfg.sounds[k]) ? 'Ganti' : 'Unggah'}</button>${(kind === 'img' ? cfg.assets[k] : cfg.sounds[k]) ? '<button class="sm" data-act="clear" type="button">Pakai bawaan</button>' : ''}</div></div>`;
+  root.innerHTML = `<div><h2>Latar & logo</h2><p class="hint">Latar 1920×1080 menggantikan lingkungan 3D (air mancur tetap ada). Kosong = pakai gaya tampilan.</p></div>
+    <div class="grid">${slot('background', 'Latar layar besar', '', 'img')}${slot('logo', 'Logo brand', 'PNG transparan, pojok kanan atas menu.', 'img')}</div>
+    <div><h2>Buah & benda</h2><p class="hint">PNG transparan, persegi (mis. 512×512). Saat ditebas, gambar terbelah dua kiri–kanan. Kosong = model 3D bawaan. Poin diatur di tab Aturan.</p></div>
+    <div class="grid">${Object.entries(TB_KINDS).map(([k, l]) => slot(k, l[fr], '', 'img')).join('')}</div>
+    <div><h2>Suara</h2><p class="hint">MP3, OGG, WAV, atau M4A, maks 8 MB. Efek suara sebaiknya di bawah 1 detik.</p></div>
+    <div class="grid">${TB_SOUNDS.map(([k, l, h]) => slot(k, l, h, 'snd')).join('')}</div>`;
+  root.querySelectorAll('.slot [data-act]').forEach(b => b.onclick = async () => {
+    const el = b.closest('.slot'), k = el.dataset.k2, img = el.dataset.kind === 'img', box = img ? cfg.assets : cfg.sounds;
+    if (b.dataset.act === 'up') { const url = await upload(img ? IMG_ACCEPT : AUD_ACCEPT); if (!url) return; box[k] = url; } else box[k] = '';
+    markDirty(); renderTebasAssets();
+  });
 }
 
 // ---------- links ----------
@@ -523,7 +567,7 @@ async function renderLinks() {
   let list; try { list = await api('GET', `/api/themes/${themeId}/links`); } catch (err) { root.innerHTML = `<p class="err">${esc(err.message)}</p>`; return; }
   root.innerHTML = `
     <div><h2>Link billboard · ${esc(themeName())}</h2>
-      <p class="hint">Link ini membuka game <b>${esc(gameName(curGame()))}</b> dengan tema ini. Buat satu link untuk setiap perusahaan billboard atau kampanye, lalu kirimkan ke mereka. Buka link itu di layar billboard (mode layar penuh/kiosk). Setiap layar yang membukanya otomatis mendapat ruang dan QR sendiri, jadi satu link bisa dipakai di banyak billboard. Menonaktifkan link hanya menghentikan billboard yang memakai link tersebut.</p></div>
+      <p class="hint">Link ini membuka game <b>${esc(gameName(curGame()))}</b> dengan tema ini. Tambahkan game lain di kolom pertama (+ nama game) supaya billboard menampilkan <b>menu pilih game</b>: pengunjung scan QR, memilih game di HP, lalu memilih main berdua atau sendiri. Buat satu link untuk setiap perusahaan billboard atau kampanye, lalu kirimkan ke mereka. Buka link itu di layar billboard (mode layar penuh/kiosk). Setiap layar yang membukanya otomatis mendapat ruang dan QR sendiri, jadi satu link bisa dipakai di banyak billboard. Menonaktifkan link hanya menghentikan billboard yang memakai link tersebut.</p></div>
     <form class="linkform" id="lnew">
       <label>Perusahaan / keterangan<input id="llabel" maxlength="80" placeholder="Contoh: PT Billboard Nusantara · Jakarta" required></label>
       <label>Berlaku sampai <span class="hint">opsional</span><input type="date" id="lexp"></label>
@@ -531,7 +575,8 @@ async function renderLinks() {
     </form>
     ${list.length ? `<table><thead><tr><th>Perusahaan</th><th>Link</th><th>Status</th><th>Berlaku sampai</th><th></th></tr></thead><tbody>
       ${list.map(l => { const [st, cls] = STATE_LABEL[l.state]; return `<tr data-t="${esc(l.token)}">
-        <td><b>${esc(l.label)}</b><div class="hint">Dibuat ${new Date(l.created_at).toLocaleDateString('id-ID')}</div></td>
+        <td><b>${esc(l.label)}</b><div class="hint">Dibuat ${new Date(l.created_at).toLocaleDateString('id-ID')}</div>
+          ${games.filter(g => g.id !== curGame()).map(g => `<label class="hint" style="margin-top:6px">+ ${esc(g.name)} <select data-act="extra" data-g="${esc(g.id)}" style="padding:3px 6px;font-size:13px"><option value="">— tidak ikut —</option>${themes.filter(t => t.game === g.id).map(t => `<option value="${t.id}"${Number(l.extra?.[g.id]) === t.id ? ' selected' : ''}>${esc(t.name)}</option>`).join('')}</select></label>`).join('')}</td>
         <td><div class="linkurl"><code title="${esc(linkUrl(l.token))}">${esc(linkUrl(l.token))}</code><button class="sm" data-act="copy" type="button">Salin</button><a class="btn sm" style="padding:4px 10px;font-size:13px" href="${esc(linkUrl(l.token))}" target="_blank" rel="noopener">Buka</a></div></td>
         <td><span class="badge ${cls}">${st}</span></td>
         <td><input type="date" data-act="exp" value="${esc(l.expires_on || '')}"></td>
@@ -547,6 +592,7 @@ async function renderLinks() {
     const token = el.closest('tr').dataset.t, l = list.find(x => x.token === token), act = el.dataset.act;
     const run = async (fn, msg) => { try { await fn(); if (msg) toast(msg); renderLinks(); } catch (err) { toast(err.message, true); } };
     if (act === 'exp') el.onchange = () => run(() => api('PATCH', '/api/links/' + token, { expiresOn: el.value || null }), 'Masa berlaku diperbarui.');
+    else if (act === 'extra') el.onchange = () => run(() => api('PATCH', '/api/links/' + token, { extra: { [el.dataset.g]: el.value ? Number(el.value) : null } }), el.value ? 'Game ditambahkan ke link ini. Billboard menampilkan menu pilih game.' : 'Game dihapus dari link ini.');
     else el.onclick = async () => {
       if (act === 'copy') { try { await navigator.clipboard.writeText(linkUrl(token)); toast('Link disalin.'); } catch { prompt('Salin link ini:', linkUrl(token)); } }
       if (act === 'toggle') run(() => api('PATCH', '/api/links/' + token, { active: !l.active }), l.active ? 'Link dinonaktifkan. Billboard akan berhenti saat kembali ke lobi.' : 'Link diaktifkan.');

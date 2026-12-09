@@ -47,6 +47,8 @@ if (!db.prepare('PRAGMA table_info(config_versions)').all().some(c => c.name ===
 }
 db.exec('CREATE INDEX IF NOT EXISTS cv_theme ON config_versions (theme_id, id)');
 // multi-game: every theme belongs to one game (existing themes are Tangkap Segarnya!)
+// a billboard link can offer more games than its own theme's: extra = {"<game>": <themeId>}
+if (!db.prepare('PRAGMA table_info(links)').all().some(c => c.name === 'extra')) db.exec('ALTER TABLE links ADD COLUMN extra TEXT');
 if (!db.prepare('PRAGMA table_info(themes)').all().some(c => c.name === 'game')) {
   db.exec("ALTER TABLE themes ADD COLUMN game TEXT NOT NULL DEFAULT 'tangkap'");
 }
@@ -72,8 +74,9 @@ const q = {
   versions: db.prepare('SELECT id, note, created_at FROM config_versions WHERE theme_id = ? ORDER BY id DESC LIMIT ?'),
   addVersion: db.prepare('INSERT INTO config_versions (theme_id, data, note, created_at) VALUES (?, ?, ?, ?)'),
   pruneVersions: db.prepare('DELETE FROM config_versions WHERE theme_id = ? AND id NOT IN (SELECT id FROM config_versions WHERE theme_id = ? ORDER BY id DESC LIMIT ?)'),
-  links: db.prepare('SELECT token, label, active, expires_on, created_at FROM links WHERE theme_id = ? ORDER BY created_at'),
-  link: db.prepare('SELECT token, theme_id, label, active, expires_on FROM links WHERE token = ?'),
+  links: db.prepare('SELECT token, label, active, expires_on, created_at, extra FROM links WHERE theme_id = ? ORDER BY created_at'),
+  link: db.prepare('SELECT token, theme_id, label, active, expires_on, extra FROM links WHERE token = ?'),
+  setExtra: db.prepare('UPDATE links SET extra = ? WHERE token = ?'),
   addLink: db.prepare('INSERT INTO links (token, theme_id, label, active, expires_on, created_at) VALUES (?, ?, ?, 1, ?, ?)'),
   updLink: db.prepare('UPDATE links SET label = ?, active = ?, expires_on = ? WHERE token = ?'),
   delLink: db.prepare('DELETE FROM links WHERE token = ?'),
@@ -92,6 +95,16 @@ function saveVersion(themeId, data, note) {
   q.pruneVersions.run(themeId, themeId, KEEP_VERSIONS);
   return id;
 }
+// games a link offers: its own theme's game first, then the extra games (theme must still exist and match)
+function linkGames(l) {
+  const own = q.theme.get(l.theme_id), out = own ? [{ game: own.game, themeId: own.id }] : [];
+  let extra = {}; try { extra = JSON.parse(l.extra || '{}') || {}; } catch {}
+  for (const [g, id] of Object.entries(extra)) {
+    const t = q.theme.get(Number(id));
+    if (t && t.game === g && !out.some((x) => x.game === g)) out.push({ game: g, themeId: t.id });
+  }
+  return out;
+}
 function themeConfig(themeId) {
   const row = q.latest.get(themeId), t = q.theme.get(themeId);
   return row && { ...JSON.parse(row.data), game: t?.game || 'tangkap', version: row.id, updatedAt: row.created_at };
@@ -107,9 +120,9 @@ function linkState(l) {
 // ---------- config validation ----------
 const MIMES = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif', 'image/svg+xml': 'svg', 'audio/mpeg': 'mp3', 'audio/ogg': 'ogg', 'audio/wav': 'wav', 'audio/x-wav': 'wav', 'audio/mp4': 'm4a', 'audio/x-m4a': 'm4a' };
 const ASSET_RE = /^[a-f0-9]{32}\.(png|jpg|webp|gif|svg|mp3|ogg|wav|m4a)$/;
-const SPRITES = ['', 'water', 'flavor', 'orange', 'straw', 'apple', 'grape', 'bomb'];
+const SPRITES = ['', 'water', 'flavor', 'orange', 'straw', 'apple', 'grape', 'bomb', 'lychee', 'peach', 'lime', 'mint', 'bottleLP', 'bottleLM'];
 const RULES = { // [min, max]
-  roundSeconds: [10, 600], resultsSeconds: [3, 120], autoStartDelay: [0, 30], stunSeconds: [0, 10], catcherSpeed: [200, 4000],
+  roundSeconds: [10, 600], resultsSeconds: [3, 120], autoStartDelay: [0, 30], stunSeconds: [0, 10], catcherSpeed: [200, 4000], leaderboard: [0, 1],
   spawnStart: [0.1, 5], spawnEnd: [0.1, 5], fallStart: [50, 3000], fallEnd: [50, 3000],
 };
 const str = (v, max, def = '') => (typeof v === 'string' ? v.trim().slice(0, max) : def);
@@ -118,16 +131,22 @@ const assetUrl = (v) => { const s = str(v, 200); return s.startsWith('/uploads/'
 const dateOrNull = (v) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !isNaN(new Date(v)) ? v : null);
 
 // Tebas Segar!: texts, rules and which modes the menu offers
-const TEBAS_TEXTS = { title1: 20, title2: 20, tagline: 160, scanTitle: 40, hint: 80, thanks: 80 };
+const TEBAS_TEXTS = { title1: 20, title2: 20, tagline: 160, scanTitle: 40, hint: 80, thanks: 80, rewardText: 120 };
+const TEBAS_ASSETS = ['logo', 'background', 'jeruk', 'apel', 'stroberi', 'anggur', 'semangka', 'botol', 'rasa', 'landak'];
+const TEBAS_SOUNDS = ['cut', 'pop', 'hit', 'combo', 'skill', 'music'];
 const TEBAS_RULES = { roundSeconds: [10, 600], resultsSeconds: [3, 120], ptsFruit: [-1000, 1000], ptsBotol: [-1000, 1000], ptsRasa: [-1000, 1000],
-  ptsLandak: [-1000, 1000], cutSpeed: [2, 20], chanceBotol: [0, 60], chanceRasa: [0, 60], chanceLandak: [0, 60] };
+  ptsLandak: [-1000, 1000], cutSpeed: [2, 20], chanceBotol: [0, 60], chanceRasa: [0, 60], chanceLandak: [0, 60], leaderboard: [0, 1] };
 function cleanTebas(c) {
   if (!c || typeof c !== 'object') return { errors: ['Config tidak valid'] };
   const t = c.texts || {}, r = c.rules || {}, md = c.modes || {}, D = DEFAULTS_TEBAS;
-  const out = { texts: {}, rules: {}, modes: {} };
-  for (const [k, max] of Object.entries(TEBAS_TEXTS)) out.texts[k] = str(t[k], max) || D.texts[k];
+  const out = { texts: {}, rules: {}, modes: {}, assets: {}, sounds: {}, style: c.style === 'fresho' ? 'fresho' : 'plaza' };
+  const as = c.assets || {}, so = c.sounds || {};
+  for (const k of TEBAS_ASSETS) out.assets[k] = assetUrl(as[k]);
+  for (const k of TEBAS_SOUNDS) out.sounds[k] = assetUrl(so[k]);
+  for (const [k, max] of Object.entries(TEBAS_TEXTS)) out.texts[k] = k === 'rewardText' ? str(t[k], max) : str(t[k], max) || D.texts[k];
   for (const [k, [min, max]] of Object.entries(TEBAS_RULES)) out.rules[k] = num(r[k], min, max, D.rules[k]);
   for (const k of ['ptsFruit', 'ptsBotol', 'ptsRasa', 'ptsLandak']) out.rules[k] = Math.round(out.rules[k]);
+  out.rules.leaderboard = out.rules.leaderboard ? 1 : 0;
   for (const k of Object.keys(D.modes)) out.modes[k] = md[k] === undefined ? D.modes[k] : (md[k] && md[k] !== '0' ? 1 : 0);
   const errors = [];
   if (!out.modes.twoPlayer && !out.modes.cpu && !out.modes.online) errors.push('Minimal satu mode harus aktif.');
@@ -139,6 +158,22 @@ const GAMES = {
   tebas: { name: 'Tebas Segar!', defaults: DEFAULTS_TEBAS, clean: (c) => cleanTebas(c) },
 };
 const gameOf = (g) => (GAMES[g] ? g : 'tangkap');
+// "Isi awal" when creating a theme: built-in defaults, or the AQUA Fruity Fresho look of the proposal
+const REWARD = 'Menangkan merchandise eksklusif & produk AQUA Fruity Fresho!';
+const TEMPLATES = {
+  tangkap: { fresho: () => ({ ...DEFAULTS, style: 'tunnel',
+    texts: { ...DEFAULTS.texts, title: 'Catch-A-Fruit', lobbySubtitle: 'Tangkap buah sebanyak mungkin! Scan QR dengan HP kamu', botName: 'Fresho Bot', rewardText: REWARD },
+    items: [
+      { id: 'limemint', name: 'Botol Lime Mint', sprite: 'bottleLM', image: '', type: 'normal', group: 'Botol', points: 10, weight: 30, size: 130, color: '#5fdc94' },
+      { id: 'lychee', name: 'Leci', sprite: 'lychee', image: '', type: 'normal', group: 'Buah', points: 5, weight: 14, size: 110, color: '#ff8fa6' },
+      { id: 'peach', name: 'Persik', sprite: 'peach', image: '', type: 'normal', group: 'Buah', points: 5, weight: 14, size: 110, color: '#ffb07a' },
+      { id: 'lime', name: 'Jeruk nipis', sprite: 'lime', image: '', type: 'normal', group: 'Buah', points: 5, weight: 14, size: 110, color: '#a6e25a' },
+      { id: 'lycheepeach', name: 'Botol Lychee Peach', sprite: 'bottleLP', image: '', type: 'bonus', group: 'Botol Rasa', points: 20, weight: 8, size: 130, color: '#ff5a8a' },
+      { id: 'bomb', name: 'Bom', sprite: 'bomb', image: '', type: 'bomb', group: 'Bom', points: -15, weight: 18, size: 120, color: '#2b2f3a' },
+    ] }) },
+  tebas: { fresho: () => ({ ...DEFAULTS_TEBAS, style: 'fresho',
+    texts: { ...DEFAULTS_TEBAS.texts, title1: 'Fresho', title2: 'Slash!', tagline: 'Mainkan kesegaran buah di dalam tunnel! Tebas leci, persik, jeruk nipis & mint pakai HP kamu.', scanTitle: 'Scan & jadi pedang', hint: 'Tebas buahnya · hindari landak laut', rewardText: REWARD } }) },
+};
 
 function cleanConfig(c) {
   const errors = [];
@@ -150,13 +185,16 @@ function cleanConfig(c) {
       lobbySubtitle: str(t.lobbySubtitle, 120),
       thanks: str(t.thanks, 80) || DEFAULTS.texts.thanks,
       botName: str(t.botName, 14) || DEFAULTS.texts.botName,
+      rewardText: str(t.rewardText, 120),
     },
     rules: {},
     items: [],
-    assets: { background: assetUrl(a.background), backgroundPortrait: assetUrl(a.backgroundPortrait), phoneBackground: assetUrl(a.phoneBackground), catcher1: assetUrl(a.catcher1), catcher2: assetUrl(a.catcher2) },
+    assets: { background: assetUrl(a.background), backgroundPortrait: assetUrl(a.backgroundPortrait), phoneBackground: assetUrl(a.phoneBackground), catcher1: assetUrl(a.catcher1), catcher2: assetUrl(a.catcher2), logo: assetUrl(a.logo) },
+    style: c.style === 'tunnel' ? 'tunnel' : 'sky',
     sounds: { normal: assetUrl(s.normal), bonus: assetUrl(s.bonus), bomb: assetUrl(s.bomb), music: assetUrl(s.music) },
   };
   for (const [k, [min, max]] of Object.entries(RULES)) out.rules[k] = num(r[k], min, max, DEFAULTS.rules[k]);
+  out.rules.leaderboard = out.rules.leaderboard ? 1 : 0;
   const items = Array.isArray(c.items) ? c.items.slice(0, 30) : [];
   const ids = new Set();
   items.forEach((it, i) => {
@@ -215,7 +253,22 @@ async function api(req, res, url) {
     const l = q.link.get(mm[1]); const st = linkState(l);
     if (st === 'missing') return json(res, 404, { error: 'Link tidak ditemukan.', state: st }, PUBLIC);
     if (st !== 'ok') return json(res, 410, { error: st === 'expired' ? 'Masa berlaku link sudah habis.' : 'Link sedang dinonaktifkan.', state: st }, PUBLIC);
-    return json(res, 200, { ...themeConfig(l.theme_id), link: { label: l.label } }, PUBLIC);
+    // ?game=<game>: that game's theme for this link (billboard menu with several games); default = the link's own theme
+    const games = linkGames(l), want = url.searchParams.get('game'), pick = games.find((g) => g.game === want) || games[0];
+    if (want && !games.some((g) => g.game === want)) return json(res, 404, { error: 'Game ini tidak ada di link ini.', state: 'missing' }, PUBLIC);
+    return json(res, 200, { ...themeConfig(pick.themeId), link: { label: l.label }, games: games.map((g) => g.game) }, PUBLIC);
+  }
+  // billboard menu: the games of a link with what the menu shows for each
+  if ((mm = p.match(/^\/api\/links\/([A-Za-z0-9_-]{8,40})\/hub$/)) && m === 'GET') {
+    const l = q.link.get(mm[1]); const st = linkState(l);
+    if (st === 'missing') return json(res, 404, { error: 'Link tidak ditemukan.', state: st }, PUBLIC);
+    if (st !== 'ok') return json(res, 410, { error: st === 'expired' ? 'Masa berlaku link sudah habis.' : 'Link sedang dinonaktifkan.', state: st }, PUBLIC);
+    const games = linkGames(l).map(({ game, themeId }) => {
+      const c = themeConfig(themeId) || {}, t = c.texts || {}, a = c.assets || {};
+      return { game, name: GAMES[game].name, title: game === 'tebas' ? `${t.title1 || ''} ${t.title2 || ''}`.trim() : t.title, tagline: game === 'tebas' ? t.tagline : t.lobbySubtitle,
+        style: c.style, logo: a.logo || '', background: a.background || '', rewardText: t.rewardText || '' };
+    });
+    return json(res, 200, { link: { label: l.label }, games }, PUBLIC);
   }
   if (p === '/api/config' && m === 'GET') { // a game opened without a billboard link: its first theme, or its defaults
     const game = gameOf(url.searchParams.get('game')), first = q.firstTheme.get(game);
@@ -271,7 +324,8 @@ async function api(req, res, url) {
     const game = src ? q.theme.get(Number(body.copyFrom)).game : gameOf(body.game); // a copy stays in its game
     const name = str(body.name, 60) || 'Tema baru';
     const id = Number(q.addTheme.run(name, game, now()).lastInsertRowid);
-    saveVersion(id, src ? src.data : JSON.stringify(GAMES[game].defaults), src ? `Disalin dari tema #${body.copyFrom}` : 'Config bawaan');
+    const tpl = !src && TEMPLATES[game]?.[body.template];
+    saveVersion(id, src ? src.data : JSON.stringify(tpl ? tpl() : GAMES[game].defaults), src ? `Disalin dari tema #${body.copyFrom}` : tpl ? 'Template AQUA Fruity Fresho' : 'Config bawaan');
     return json(res, 200, { id, name, game });
   }
   if ((mm = p.match(/^\/api\/themes\/(\d+)(\/.*)?$/))) {
@@ -302,7 +356,7 @@ async function api(req, res, url) {
       saveVersion(themeId, row.data, `Dikembalikan dari versi #${row.id}`);
       return json(res, 200, themeConfig(themeId));
     }
-    if (sub === '/links' && m === 'GET') return json(res, 200, q.links.all(themeId).map(l => ({ ...l, active: !!l.active, state: linkState(l) })));
+    if (sub === '/links' && m === 'GET') return json(res, 200, q.links.all(themeId).map(l => { let extra = {}; try { extra = JSON.parse(l.extra || '{}') || {}; } catch {} return { ...l, extra, active: !!l.active, state: linkState(l) }; }));
     if (sub === '/links' && m === 'POST') {
       const body = await readBody(req, 4096);
       const label = str(body.label, 80);
@@ -320,6 +374,17 @@ async function api(req, res, url) {
       const label = body.label !== undefined ? str(body.label, 80) : l.label;
       if (!label) return json(res, 422, { error: 'Keterangan link wajib diisi.' });
       q.updLink.run(label, body.active !== undefined ? (body.active ? 1 : 0) : l.active, body.expiresOn !== undefined ? dateOrNull(body.expiresOn) : l.expires_on, l.token);
+      if (body.extra !== undefined) { // {"<game>": themeId | null}: other games this billboard link offers
+        const own = q.theme.get(l.theme_id); let extra = {}; try { extra = JSON.parse(l.extra || '{}') || {}; } catch {}
+        for (const [g, id] of Object.entries(body.extra || {})) {
+          if (!GAMES[g] || g === own?.game) continue;
+          if (!id) { delete extra[g]; continue; }
+          const t = q.theme.get(Number(id));
+          if (!t || t.game !== g) return json(res, 422, { error: 'Tema tidak cocok dengan game.' });
+          extra[g] = t.id;
+        }
+        q.setExtra.run(JSON.stringify(extra), l.token);
+      }
       return json(res, 200, { ok: true });
     }
     if (m === 'DELETE') { q.delLink.run(l.token); return json(res, 200, { ok: true }); }

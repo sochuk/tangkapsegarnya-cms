@@ -3,8 +3,10 @@
     "title": "Tangkap Segarnya!",
     "lobbySubtitle": "Pindai QR dengan HP kamu untuk ikut main",
     "thanks": "Terima kasih sudah main!",
-    "botName": "Bot"
+    "botName": "Bot",
+    "rewardText": ""
   },
+  "style": "sky",
   "rules": {
     "roundSeconds": 60,
     "resultsSeconds": 12,
@@ -14,7 +16,8 @@
     "spawnStart": 0.6,
     "spawnEnd": 0.3,
     "fallStart": 380,
-    "fallEnd": 640
+    "fallEnd": 640,
+    "leaderboard": 1
   },
   "items": [
     {
@@ -107,7 +110,8 @@
     "backgroundPortrait": "",
     "phoneBackground": "",
     "catcher1": "",
-    "catcher2": ""
+    "catcher2": "",
+    "logo": ""
   },
   "sounds": {
     "normal": "",
