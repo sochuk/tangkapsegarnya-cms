@@ -167,13 +167,20 @@ const FRESHO_FILES = {
   lychee: ['fresho-leci.svg', 'Fresho · Leci'], peach: ['fresho-persik.svg', 'Fresho · Persik'], lime: ['fresho-jeruk-nipis.svg', 'Fresho · Jeruk nipis'],
   bottleLM: ['fresho-botol-lime-mint.svg', 'Fresho · Botol Lime Mint'], bottleLP: ['fresho-botol-lychee-peach.svg', 'Fresho · Botol Lychee Peach'],
   urchin: ['fresho-landak-laut.svg', 'Fresho · Landak laut'],
+  // sounds (seed/make-sounds.js)
+  sCut: ['fresho-suara-tebas.wav', 'Fresho · Suara tebas'], sPop: ['fresho-suara-pecah-botol.wav', 'Fresho · Suara pecah botol'],
+  sHit: ['fresho-suara-kena-landak.wav', 'Fresho · Suara kena landak'], sCombo: ['fresho-suara-combo.wav', 'Fresho · Suara combo'],
+  sSkill: ['fresho-suara-skill.wav', 'Fresho · Suara skill'], sCatch: ['fresho-suara-tangkap.wav', 'Fresho · Suara tangkap'],
+  sBonus: ['fresho-suara-bonus.wav', 'Fresho · Suara bonus'], sBomb: ['fresho-suara-bom.wav', 'Fresho · Suara bom'],
+  music: ['fresho-musik.wav', 'Fresho · Musik latar'],
 };
 const FRESHO = {};
 for (const [k, [file, name]] of Object.entries(FRESHO_FILES)) {
   try {
     const data = fs.readFileSync(path.join(__dirname, 'seed', 'fresho', file));
-    const id = crypto.createHash('sha256').update(data).digest('hex').slice(0, 32) + '.svg';
-    q.addAsset.run(id, name, 'image/svg+xml', data.length, data, now());
+    const ext = path.extname(file).slice(1), mime = ext === 'wav' ? 'audio/wav' : 'image/svg+xml';
+    const id = crypto.createHash('sha256').update(data).digest('hex').slice(0, 32) + '.' + ext;
+    q.addAsset.run(id, name, mime, data.length, data, now());
     FRESHO[k] = '/uploads/' + id;
   } catch (e) { FRESHO[k] = ''; console.warn('seed', file, e.message); }
 }
@@ -188,10 +195,12 @@ const TEMPLATES = {
       { id: 'lycheepeach', name: 'Botol Lychee Peach', sprite: 'bottleLP', image: FRESHO.bottleLP, type: 'bonus', group: 'Botol Rasa', points: 20, weight: 8, size: 130, color: '#ff5a8a' },
       { id: 'bomb', name: 'Bom', sprite: 'bomb', image: '', type: 'bomb', group: 'Bom', points: -15, weight: 18, size: 120, color: '#2b2f3a' },
     ],
-    assets: { ...DEFAULTS.assets, background: FRESHO.bgL, backgroundPortrait: FRESHO.bgP, phoneBackground: FRESHO.bgP } }) },
+    assets: { ...DEFAULTS.assets, background: FRESHO.bgL, backgroundPortrait: FRESHO.bgP, phoneBackground: FRESHO.bgP },
+    sounds: { normal: FRESHO.sCatch, bonus: FRESHO.sBonus, bomb: FRESHO.sBomb, music: FRESHO.music } }) },
   tebas: { fresho: () => ({ ...DEFAULTS_TEBAS, style: 'fresho',
     texts: { ...DEFAULTS_TEBAS.texts, title1: 'Fresho', title2: 'Slash!', tagline: 'Mainkan kesegaran buah di dalam tunnel! Tebas leci, persik & jeruk nipis pakai HP kamu.', scanTitle: 'Scan & jadi pedang', hint: 'Tebas buahnya · hindari landak laut', rewardText: REWARD },
-    assets: { ...DEFAULTS_TEBAS.assets, background: FRESHO.bgL, jeruk: FRESHO.lime, apel: FRESHO.peach, stroberi: FRESHO.lychee, botol: FRESHO.bottleLM, rasa: FRESHO.bottleLP, landak: FRESHO.urchin } }) },
+    assets: { ...DEFAULTS_TEBAS.assets, background: FRESHO.bgL, jeruk: FRESHO.lime, apel: FRESHO.peach, stroberi: FRESHO.lychee, botol: FRESHO.bottleLM, rasa: FRESHO.bottleLP, landak: FRESHO.urchin },
+    sounds: { cut: FRESHO.sCut, pop: FRESHO.sPop, hit: FRESHO.sHit, combo: FRESHO.sCombo, skill: FRESHO.sSkill, music: FRESHO.music } }) },
 };
 
 function cleanConfig(c) {
