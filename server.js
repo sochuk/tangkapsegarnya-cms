@@ -154,8 +154,8 @@ function cleanTebas(c) {
   return { config: out, errors };
 }
 const GAMES = {
-  tangkap: { name: 'Tangkap Segarnya!', defaults: DEFAULTS, clean: (c) => cleanConfig(c) },
-  tebas: { name: 'Tebas Segar!', defaults: DEFAULTS_TEBAS, clean: (c) => cleanTebas(c) },
+  tangkap: { name: 'Tangkap Segarnya!', alias: 'Catch-A-Fruit', defaults: DEFAULTS, clean: (c) => cleanConfig(c) },
+  tebas: { name: 'Tebas Segar!', alias: 'Fresho Slash', defaults: DEFAULTS_TEBAS, clean: (c) => cleanTebas(c) },
 };
 const gameOf = (g) => (GAMES[g] ? g : 'tangkap');
 // "Isi awal" when creating a theme: built-in defaults, or the AQUA Fruity Fresho look of the proposal
@@ -300,7 +300,7 @@ async function api(req, res, url) {
   if (m !== 'GET' && !(req.headers['content-type'] || '').startsWith('application/json')) return json(res, 415, { error: 'Harus JSON.' });
 
   if (p === '/api/defaults' && m === 'GET') return json(res, 200, GAMES[gameOf(url.searchParams.get('game'))].defaults);
-  if (p === '/api/games' && m === 'GET') return json(res, 200, Object.entries(GAMES).map(([id, g]) => ({ id, name: g.name })));
+  if (p === '/api/games' && m === 'GET') return json(res, 200, Object.entries(GAMES).map(([id, g]) => ({ id, name: g.name, alias: g.alias })));
   // change the admin password from the UI (stored in data/admin-password.txt; other sessions are signed out)
   if (p === '/api/password' && m === 'POST') {
     if (process.env.CMS_PASSWORD) return json(res, 409, { error: 'Password diatur lewat variabel CMS_PASSWORD di server, jadi tidak bisa diganti dari sini.' });

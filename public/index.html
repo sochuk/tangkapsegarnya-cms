@@ -173,7 +173,7 @@ let cfg = null, savedJSON = '', DEF = null, gameUrl = '', tab = 'items', themes 
 const TABS = { tangkap: ['items', 'look', 'sounds', 'rules', 'links', 'files', 'history'], tebas: ['tTexts', 'tAssets', 'tRules', 'links', 'files', 'history'] };
 const ALL_TABS = ['items', 'look', 'sounds', 'rules', 'tTexts', 'tAssets', 'tRules', 'links', 'files', 'history'];
 const curGame = () => themes.find(x => x.id === themeId)?.game || 'tangkap';
-const gameName = (g) => games.find(x => x.id === g)?.name || g;
+const gameName = (g) => { const x = games.find(y => y.id === g); return x ? x.name + (x.alias ? ` · ${x.alias}` : '') : g; };
 const GAME_PATH = { tangkap: '/', tebas: '/tebas/' };
 
 async function api(method, url, body) {
@@ -210,7 +210,8 @@ async function boot() {
   if (!s.loggedIn) return showLogin();
   loadSprites();
   games = await api('GET', '/api/games');
-  $('ngame').innerHTML = games.map(g => `<option value="${esc(g.id)}">${esc(g.name)}</option>`).join('');
+  // game names with the names used in the AQUA Fruity Fresho proposal
+  $('ngame').innerHTML = games.map(g => `<option value="${esc(g.id)}">${esc(g.name)}${g.alias ? ` · ${esc(g.alias)}` : ''}</option>`).join('');
   await loadThemes(Number(localStorage.getItem('cmsTheme')) || null);
   $('login').hidden = true; $('app').hidden = false; render();
 }
@@ -219,7 +220,7 @@ async function loadThemes(selectId) {
   const t = themes.find(x => x.id === selectId) || themes[0];
   themeId = t.id; localStorage.setItem('cmsTheme', themeId);
   // grouped by game
-  $('theme').innerHTML = games.map(g => { const list = themes.filter(x => x.game === g.id); return list.length ? `<optgroup label="${esc(g.name)}">${list.map(x => `<option value="${x.id}"${x.id === themeId ? ' selected' : ''}>${esc(x.name)}${x.links ? ` · ${x.links} link` : ''}</option>`).join('')}</optgroup>` : ''; }).join('');
+  $('theme').innerHTML = games.map(g => { const list = themes.filter(x => x.game === g.id); return list.length ? `<optgroup label="${esc(gameName(g.id))}">${list.map(x => `<option value="${x.id}"${x.id === themeId ? ' selected' : ''}>${esc(x.name)}${x.links ? ` · ${x.links} link` : ''}</option>`).join('')}</optgroup>` : ''; }).join('');
   $('tdel').disabled = themes.length <= 1;
   DEF = await api('GET', '/api/defaults?game=' + curGame());
   $('gamelink').href = gameUrl + (GAME_PATH[curGame()] || '/');
