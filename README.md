@@ -26,7 +26,7 @@ Jalankan juga game-nya (folder `tangkapsegarnya`, `npm start`). Game mengambil c
 
 ## Deploy
 
-Sekarang berjalan di http://103.150.227.194:8091/ (container `minigame-cms`), dideploy otomatis setiap ada push ke `main`. Konfigurasi dan skrip auto-deploy ada di repo game ([tangkapsegarnya-fe](https://github.com/sochuk/tangkapsegarnya-fe), folder `deploy/vps/`). Password admin: `docker exec minigame-cms cat /app/data/admin-password.txt` di server.
+Sekarang berjalan di https://cms.139-190-100-174.sslip.io/ (container `minigame-cms`, database `minigame-db`) di server 139.190.100.174. Jenkins (job `minigame-cms`) mendeploy otomatis setiap ada push ke `main` memakai `Jenkinsfile` di repo ini. Password admin: `docker exec minigame-cms cat /app/data/admin-password.txt` di server. Penjelasan lengkap ada di README repo game ([tangkapsegarnya-fe](https://github.com/sochuk/tangkapsegarnya-fe)).
 
 ## Variabel lingkungan
 
